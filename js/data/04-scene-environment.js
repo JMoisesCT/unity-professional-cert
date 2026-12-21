@@ -267,6 +267,74 @@ UCP.addDomain({
       ],
       answer: [0],
       explanation: '`FindAnyObjectByType` devuelve cualquier instancia sin garantizar el orden, así que es la más rápida. `FindFirstObjectByType` garantiza la misma instancia que devolvía `FindObjectOfType`, pero es más lenta. Ordenar todas las instancias o buscar por nombre es aún peor. Lo ideal sigue siendo guardar la referencia y no buscarla en cada frame.'
+    },
+    {
+      id: 'scn-21',
+      topic: 'Audio',
+      q: 'Estás configurando la importación de audio. ¿Qué **dos** combinaciones de clip y **Load Type** son las más adecuadas? (Elige 2)',
+      options: [
+        'Música de fondo de 4 minutos: **Streaming**.',
+        'Disparo corto que suena muchas veces por segundo: **Decompress On Load**.',
+        'Música de fondo de 4 minutos: **Decompress On Load**, para no gastar CPU al reproducirla.',
+        'Disparo corto que suena muchas veces por segundo: **Streaming**, para ahorrar memoria.'
+      ],
+      answer: [0, 1],
+      explanation: '**Decompress On Load** descomprime el clip al cargarlo: ocupa mucha memoria (PCM sin comprimir), pero reproducirlo no cuesta CPU, así que es ideal para sonidos cortos y frecuentes. Con una pista larga, en cambio, son decenas de MB. **Streaming** lee y decodifica el clip desde el disco mientras suena: casi no ocupa memoria, pero cada clip tiene un coste fijo (unos 200 KB) y gasta CPU y disco al reproducirse, así que conviene para música y ambientes largos, no para un disparo de 50 KB. **Compressed In Memory** es el término medio: guarda el clip comprimido y lo decodifica al reproducirlo.'
+    },
+    {
+      id: 'scn-22',
+      topic: 'Instanciación',
+      q: '¿Qué hace este código?',
+      code: '[SerializeField] Enemy enemyPrefab;\n\nvoid Spawn()\n{\n    Instantiate(enemyPrefab, spawnPoint.position, Quaternion.identity);\n    enemyPrefab.health = 50;\n}',
+      options: [
+        'Modifica el **prefab**, no el enemigo creado: el primero aparece con la vida original y los siguientes con 50. Hay que modificar la instancia que devuelve `Instantiate`.',
+        'Funciona: `Instantiate` devuelve el mismo objeto que `enemyPrefab`, así que el enemigo creado tiene 50 de vida.',
+        'No compila: `Instantiate` solo acepta un `GameObject`, no un componente como `Enemy`.',
+        'Lanza una `MissingReferenceException`, porque un prefab no se puede modificar desde código.'
+      ],
+      answer: [0],
+      explanation: '`Instantiate` crea una **copia** y la devuelve, pero `enemyPrefab` sigue apuntando al asset original. Si cambias el prefab, afectas a las copias que crees **después**, y en el Editor el cambio se queda en el asset al salir del Play Mode. Lo correcto es `Enemy e = Instantiate(enemyPrefab, ...); e.health = 50;`. Si declaras el prefab con el tipo del componente, `Instantiate` devuelve directamente ese componente de la copia, sin `GetComponent`.'
+    },
+    {
+      id: 'scn-23',
+      topic: 'Ciclo de vida de objetos',
+      q: 'Al morir, el enemigo deja de moverse y de atacar, pero sigue visible en la escena y su collider bloquea el paso. ¿Cuál es el error?',
+      code: 'public class Enemy : MonoBehaviour\n{\n    void Die()\n    {\n        PlayDeathEffect();\n        Destroy(this);\n    }\n}',
+      options: [
+        '`Destroy(this)` destruye solo el componente `Enemy`; para eliminar el objeto entero hay que usar `Destroy(gameObject)`.',
+        '`Destroy` tarda un frame en aplicarse; hay que usar `DestroyImmediate(this)`.',
+        'Antes de `Destroy`, hay que desactivar el `Collider` y el `Renderer` para que se pueda destruir el objeto.',
+        'Falta el segundo parámetro de `Destroy`, el tiempo de espera: `Destroy(this, 0f)`.'
+      ],
+      answer: [0],
+      explanation: '`Destroy` elimina el `Object` que le pasas. Con `this` quita el componente (por eso deja de moverse y de atacar) y deja el GameObject con su Renderer y su Collider. `Destroy(gameObject)` elimina el objeto con todos sus componentes y sus hijos, y `Destroy(gameObject, 2f)` lo retrasa, por ejemplo hasta que termine la animación de muerte. `DestroyImmediate` no se recomienda fuera del código de Editor.'
+    },
+    {
+      id: 'scn-24',
+      topic: 'Navegación',
+      q: 'Antes de mandar a un aldeano a construir, quieres comprobar que **puede llegar** al sitio elegido, que podría estar en una isla sin conexión. ¿Qué haces?',
+      options: [
+        'Calcular la ruta con `NavMesh.CalculatePath(origen, destino, NavMesh.AllAreas, path)` y comprobar que `path.status == NavMeshPathStatus.PathComplete`.',
+        'Llamar a `agent.SetDestination(destino)` y comprobar que devuelve `true`.',
+        'Comprobar que `NavMesh.SamplePosition` encuentra un punto de la NavMesh cerca del destino.',
+        'Comprobar que `agent.remainingDistance` no es `Mathf.Infinity` justo después de llamar a `SetDestination`.'
+      ],
+      answer: [0],
+      explanation: 'Si el destino no es alcanzable, el agente no da error: calcula una ruta **parcial** hasta el punto más cercano y se queda ahí. `CalculatePath` calcula la ruta sin mover al agente, y su `status` indica si llega (`PathComplete`), si se queda a medias (`PathPartial`) o si no hay ruta (`PathInvalid`). `SetDestination` también devuelve `true` con una ruta parcial, `SamplePosition` solo dice que el punto está sobre la NavMesh (aunque sea en una isla) y `remainingDistance` no es fiable mientras `pathPending` sea `true`.'
+    },
+    {
+      id: 'scn-25',
+      topic: 'Object pooling',
+      q: 'Los enemigos salen de un pool. Los que se reutilizan aparecen sin vida y mueren al primer golpe, aunque deberían aguantar varios. ¿Qué falta?',
+      code: 'public class Enemy : MonoBehaviour\n{\n    public int maxHealth = 100;\n    public IObjectPool<Enemy> pool;\n    int health;\n\n    void Start() => health = maxHealth;\n\n    public void TakeDamage(int dmg)\n    {\n        health -= dmg;\n        if (health <= 0) pool.Release(this);\n    }\n}',
+      options: [
+        'Reiniciar la vida en `OnEnable` (o en `actionOnGet`), porque `Start` solo se ejecuta una vez en la vida del objeto.',
+        'Llamar a `pool.Clear()` antes de cada `Get()` para que el pool cree enemigos nuevos.',
+        'Usar `Destroy(gameObject)` en lugar de `pool.Release(this)`, porque un objeto liberado no se puede volver a usar.',
+        'Hacer público `health` para que Unity lo serialice y restaure su valor al activar el objeto.'
+      ],
+      answer: [0],
+      explanation: 'Un objeto del pool no se vuelve a crear: se desactiva, se vuelve a activar y conserva todos sus valores. `Awake` y `Start` solo se ejecutan una vez en la vida del objeto, pero `OnEnable` se ejecuta cada vez que se activa. Reinicia ahí (o en `actionOnGet`) la vida, los temporizadores, la velocidad y efectos como el `TrailRenderer` (`Clear()`). Vaciar el pool o destruir los objetos anula su ventaja, y la serialización no restaura valores en tiempo de ejecución.'
     }
   ]
 });

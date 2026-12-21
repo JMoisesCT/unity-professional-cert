@@ -272,6 +272,75 @@ UCP.addDomain({
       ],
       answer: [0],
       explanation: 'El flujo típico es serializar con `JsonUtility.ToJson` y escribir con `System.IO.File` en `persistentDataPath` (usando `Path.Combine` para que funcione en todas las plataformas). Para cargar: `File.Exists`, `File.ReadAllText` y `JsonUtility.FromJson<T>`. `JsonUtility.Save` no existe.'
+    },
+    {
+      id: 'sys-21',
+      topic: 'Persistencia',
+      q: 'Quieres guardar el inventario, que es una `List<Item>`, pero el archivo solo contiene `{}`. ¿Por qué?',
+      code: '[System.Serializable]\npublic class Item\n{\n    public string id;\n    public int amount;\n}\n\nList<Item> inventory = GetInventory();\nstring json = JsonUtility.ToJson(inventory);   // "{}"',
+      options: [
+        '`JsonUtility` no admite una lista ni un array como objeto raíz: hay que envolverla en una clase `[Serializable]` con un campo `List<Item>`.',
+        'Los campos de `Item` deben ser propiedades `{ get; set; }` para que `JsonUtility` los encuentre.',
+        'Hay que pasar `true` como segundo parámetro (`prettyPrint`) para que incluya los elementos de la lista.',
+        '`JsonUtility` no serializa nunca `List<T>`; hay que convertir el inventario en un `Dictionary`.'
+      ],
+      answer: [0],
+      explanation: 'En la raíz, `JsonUtility` solo serializa objetos: clases o structs `[Serializable]`, MonoBehaviours o ScriptableObjects. Si le pasas una lista o un array sueltos, devuelve `{}` sin dar error. Como campo, `List<T>` sí se serializa, así que basta con una clase contenedora: `class InventoryData { public List<Item> items; }`. `prettyPrint` solo añade saltos de línea. Las propiedades y los `Dictionary` no se serializan nunca.'
+    },
+    {
+      id: 'sys-22',
+      topic: 'Escenas',
+      q: 'La escena `Core` (cámara, UI y gestores) debe estar siempre cargada, y los niveles se cargan y descargan junto a ella. ¿Cómo pasas de `Level1` a `Level2` sin perder `Core`?',
+      options: [
+        '`SceneManager.LoadSceneAsync("Level2", LoadSceneMode.Additive)` y después `SceneManager.UnloadSceneAsync("Level1")`.',
+        '`SceneManager.LoadSceneAsync("Level2")`, porque `Core` es la escena activa y no se descarga.',
+        '`SceneManager.LoadScene("Level2", LoadSceneMode.Single)` dentro de una corrutina.',
+        '`SceneManager.SetActiveScene(SceneManager.GetSceneByName("Level2"))`, que carga la escena si no lo está.'
+      ],
+      answer: [0],
+      explanation: 'El modo por defecto, `Single`, cierra **todas** las escenas abiertas (también `Core`, aunque sea la escena activa) antes de abrir la nueva. Con `Additive`, la escena nueva se suma a las que ya están, y `UnloadSceneAsync` descarga solo la que ya no necesitas. `SetActiveScene` no carga nada: solo cambia la escena activa (en ella se crean los objetos nuevos y de ella se toma la iluminación), y la escena ya debe estar cargada.'
+    },
+    {
+      id: 'sys-23',
+      topic: 'Progresión',
+      q: 'Con este código, al completar una misión que da mucha experiencia, el jugador sube un solo nivel y pierde la experiencia que le sobra. ¿Cómo lo corriges?',
+      code: 'public void AddXp(int amount)\n{\n    xp += amount;\n    if (xp >= XpToNext(level))\n    {\n        level++;\n        xp = 0;\n        OnLevelUp?.Invoke(level);\n    }\n}',
+      options: [
+        'Con un `while` que reste el coste de cada nivel: `while (xp >= XpToNext(level)) { xp -= XpToNext(level); level++; ... }`.',
+        'Cambiando `>=` por `>`, para no subir de nivel antes de tiempo.',
+        'Moviendo la comprobación a `Update`, para que se repita en cada frame.',
+        'Guardando `xp` como `float` en lugar de `int`, para no perder precisión.'
+      ],
+      answer: [0],
+      explanation: 'Con `if`, cada llamada solo puede subir un nivel, y `xp = 0` descarta lo que sobra. Con `while` se encadenan todas las subidas necesarias, y al restar el coste se conserva el sobrante para el nivel siguiente. Comprobarlo en `Update` subiría a lo sumo un nivel más en el frame siguiente (y `xp = 0` ya habría borrado el sobrante), además de gastar CPU sin motivo. Lanza `OnLevelUp` dentro del bucle, una vez por nivel.'
+    },
+    {
+      id: 'sys-24',
+      topic: 'Ajustes',
+      q: 'La primera vez que alguien abre el juego, la música está muda y el slider de volumen aparece a cero. ¿Por qué?',
+      code: 'void Start()\n{\n    musicSlider.value = PlayerPrefs.GetFloat("MusicVolume");\n}',
+      options: [
+        'Si la clave no existe, `GetFloat` devuelve `0`; hay que pasarle un valor por defecto: `PlayerPrefs.GetFloat("MusicVolume", 1f)`.',
+        '`PlayerPrefs` no está disponible en `Start`; hay que leerlo en `Awake`.',
+        'Falta llamar a `PlayerPrefs.Load()` antes de leer la clave.',
+        'El slider necesita `wholeNumbers` activado para recibir valores de `PlayerPrefs`.'
+      ],
+      answer: [0],
+      explanation: 'Si la clave todavía no existe, `GetFloat`, `GetInt` y `GetString` devuelven `0`, `0` y `""`, salvo que les pases como segundo parámetro el valor por defecto. También puedes comprobarlo antes con `PlayerPrefs.HasKey`. `PlayerPrefs.Load()` no existe: Unity lee las preferencias al arrancar, y se pueden usar tanto en `Awake` como en `Start`.'
+    },
+    {
+      id: 'sys-25',
+      topic: 'Ajustes',
+      q: 'Un jugador cambia la calidad gráfica en el menú de opciones y, unos minutos después, el juego se cierra por un error (crash). Al volver a abrirlo, el ajuste se ha perdido. ¿Qué falta?',
+      code: 'public void OnQualityChanged(int index)\n{\n    QualitySettings.SetQualityLevel(index, true);\n    PlayerPrefs.SetInt("Quality", index);\n}',
+      options: [
+        'Llamar a `PlayerPrefs.Save()` al cerrar el menú de opciones, porque Unity solo escribe las preferencias en disco al salir de forma normal.',
+        'Guardar el índice con `PlayerPrefs.SetString`, porque `SetInt` no se conserva entre sesiones.',
+        'Guardar el ajuste en `Application.streamingAssetsPath` en lugar de en `PlayerPrefs`.',
+        'Llamar a `DontDestroyOnLoad` sobre el menú de opciones para que el valor sobreviva.'
+      ],
+      answer: [0],
+      explanation: '`SetInt`, `SetFloat` y `SetString` cambian las preferencias en memoria. Por defecto, Unity las escribe en disco en `OnApplicationQuit`, que no llega a ejecutarse si el juego se cuelga o se cierra de golpe. `PlayerPrefs.Save()` las escribe en ese momento. Llámalo en momentos razonables, como al cerrar el menú de opciones, y no en cada frame, porque escribir en disco es lento. `streamingAssetsPath` puede ser de solo lectura, y `DontDestroyOnLoad` no tiene nada que ver con el disco.'
     }
   ]
 });

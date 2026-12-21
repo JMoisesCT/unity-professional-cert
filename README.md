@@ -8,7 +8,7 @@ Funciona en laptop y en el celular (diseño responsive, tema claro/oscuro), est�
 
 ## Qué incluye
 
-- **129 preguntas** con explicación, escritas para **Unity 6** y repartidas en los 6 temas del examen:
+- **139 preguntas** con explicación, escritas para **Unity 6** y repartidas en los 6 temas del examen:
   1. Interacciones principales (física, input, cámara)
   2. Pipeline de arte (materiales, iluminación, animación, partículas)
   3. Sistemas de aplicación (UI, menús, ajustes, progresión, persistencia)
@@ -17,7 +17,7 @@ Funciona en laptop y en el celular (diseño responsive, tema claro/oscuro), est�
   6. Desarrollo en equipo (Git, testing, depuración, arquitectura)
 - **Modo práctica** por tema o por subtema, con feedback inmediato. Hay preguntas de una sola respuesta, de varias y con fragmentos de código C#.
 - **Simulacro** con tiempo, preguntas equilibradas entre temas, marcado para revisar, mapa de preguntas y resultado por tema. Si recargas la página, puedes retomarlo.
-- **Una animación para cada pregunta**: más de 70 demos interactivas (física y triggers, `FixedUpdate`, cámara, Input System, cuaterniones, Animator, iluminación, partículas, UI, guardado, audio, NavMesh, Profiler, batching, IL2CPP, XR, Git, tests, arquitectura…). Al responder una pregunta aparece el botón **Ver animación**, que abre la demo en una ventana sin perder la pregunta. Cada concepto tiene sus claves para el examen, la lista de preguntas que explica y un botón para practicarlas.
+- **Una animación para cada pregunta**: más de 80 demos interactivas (física y triggers, `FixedUpdate`, cámara, Input System, cuaterniones, Animator, iluminación, partículas, UI, guardado, escenas aditivas, progresión, audio, pooling, NavMesh, Profiler, batching, IL2CPP, XR, Git, tests, arquitectura…). Al responder una pregunta aparece el botón **Ver animación**, que abre la demo en una ventana sin perder la pregunta. Cada concepto tiene sus claves para el examen, la lista de preguntas que explica y un botón para practicarlas.
 - **Modo estudiar**: todas las preguntas con su respuesta correcta, la explicación y su animación, para repasar en cualquier momento sin contestar. Se puede filtrar por subtema, buscar texto y ocultar las respuestas para autoevaluarse.
 - **Repaso de errores**: cada pregunta fallada se guarda hasta que la respondas bien.
 - **Guía**: estrategia para el examen, cambios de API en Unity 6, plan de 6 semanas, chuleta de "si ves X, piensa en Y", ciclo de vida de MonoBehaviour y vocabulario en inglés.

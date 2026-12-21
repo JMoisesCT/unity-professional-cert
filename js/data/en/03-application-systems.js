@@ -226,6 +226,61 @@ UCP.addTranslation('en', {
         '`JsonUtility.Save(data, "save.json");`'
       ],
       explanation: 'The typical flow is to serialize with `JsonUtility.ToJson` and write with `System.IO.File` to `persistentDataPath` (using `Path.Combine` so it works on all platforms). To load: `File.Exists`, `File.ReadAllText` and `JsonUtility.FromJson<T>`. `JsonUtility.Save` does not exist.'
+    },
+    'sys-21': {
+      topic: 'Persistence',
+      q: 'You want to save the inventory, which is a `List<Item>`, but the file only contains `{}`. Why?',
+      options: [
+        '`JsonUtility` does not accept a list or an array as the root object: wrap it in a `[Serializable]` class with a `List<Item>` field.',
+        'The fields of `Item` must be `{ get; set; }` properties for `JsonUtility` to find them.',
+        'You must pass `true` as the second parameter (`prettyPrint`) so it includes the list elements.',
+        '`JsonUtility` never serializes `List<T>`; you must turn the inventory into a `Dictionary`.'
+      ],
+      explanation: 'At the root, `JsonUtility` only serializes objects: `[Serializable]` classes or structs, MonoBehaviours or ScriptableObjects. If you pass it a bare list or array, it returns `{}` without an error. As a field, `List<T>` is serialized, so a wrapper class is enough: `class InventoryData { public List<Item> items; }`. `prettyPrint` only adds line breaks. Properties and `Dictionary` are never serialized.'
+    },
+    'sys-22': {
+      topic: 'Scenes',
+      q: 'The `Core` scene (camera, UI and managers) must always stay loaded, and levels are loaded and unloaded alongside it. How do you go from `Level1` to `Level2` without losing `Core`?',
+      options: [
+        '`SceneManager.LoadSceneAsync("Level2", LoadSceneMode.Additive)` and then `SceneManager.UnloadSceneAsync("Level1")`.',
+        '`SceneManager.LoadSceneAsync("Level2")`, because `Core` is the active scene and is not unloaded.',
+        '`SceneManager.LoadScene("Level2", LoadSceneMode.Single)` inside a coroutine.',
+        '`SceneManager.SetActiveScene(SceneManager.GetSceneByName("Level2"))`, which loads the scene if it is not loaded.'
+      ],
+      explanation: 'The default mode, `Single`, closes **all** open scenes (including `Core`, even if it is the active scene) before opening the new one. With `Additive`, the new scene is added to the ones already open, and `UnloadSceneAsync` unloads only the one you no longer need. `SetActiveScene` loads nothing: it only changes the active scene (new objects are created in it and lighting is taken from it), and the scene must already be loaded.'
+    },
+    'sys-23': {
+      topic: 'Progression',
+      q: 'With this code, when the player completes a quest that gives a lot of experience, they only gain one level and lose the leftover experience. How do you fix it?',
+      options: [
+        'With a `while` loop that subtracts the cost of each level: `while (xp >= XpToNext(level)) { xp -= XpToNext(level); level++; ... }`.',
+        'By changing `>=` to `>`, so the player does not level up too early.',
+        'By moving the check to `Update`, so it repeats every frame.',
+        'By storing `xp` as a `float` instead of an `int`, so no precision is lost.'
+      ],
+      explanation: 'With `if`, each call can only raise one level, and `xp = 0` throws away the leftover. With `while`, all the needed level-ups happen one after another, and subtracting the cost keeps the leftover for the next level. Checking in `Update` would add at most one more level on the next frame (and `xp = 0` would already have erased the leftover), while wasting CPU. Raise `OnLevelUp` inside the loop, once per level.'
+    },
+    'sys-24': {
+      topic: 'Settings',
+      q: 'The first time someone opens the game, the music is muted and the volume slider shows zero. Why?',
+      options: [
+        'If the key does not exist, `GetFloat` returns `0`; pass it a default value: `PlayerPrefs.GetFloat("MusicVolume", 1f)`.',
+        '`PlayerPrefs` is not available in `Start`; you must read it in `Awake`.',
+        'You need to call `PlayerPrefs.Load()` before reading the key.',
+        'The slider needs `wholeNumbers` enabled to receive values from `PlayerPrefs`.'
+      ],
+      explanation: 'If the key does not exist yet, `GetFloat`, `GetInt` and `GetString` return `0`, `0` and `""`, unless you pass the default value as a second parameter. You can also check first with `PlayerPrefs.HasKey`. `PlayerPrefs.Load()` does not exist: Unity reads the preferences on startup, and you can use them in both `Awake` and `Start`.'
+    },
+    'sys-25': {
+      topic: 'Settings',
+      q: 'A player changes the graphics quality in the options menu and, a few minutes later, the game closes because of an error (a crash). When they open it again, the setting is gone. What is missing?',
+      options: [
+        'Calling `PlayerPrefs.Save()` when the options menu closes, because Unity only writes preferences to disk when the game quits normally.',
+        'Saving the index with `PlayerPrefs.SetString`, because `SetInt` is not kept between sessions.',
+        'Saving the setting in `Application.streamingAssetsPath` instead of `PlayerPrefs`.',
+        'Calling `DontDestroyOnLoad` on the options menu so the value survives.'
+      ],
+      explanation: '`SetInt`, `SetFloat` and `SetString` change the preferences in memory. By default, Unity writes them to disk in `OnApplicationQuit`, which never runs if the game crashes or is closed abruptly. `PlayerPrefs.Save()` writes them right away. Call it at sensible moments, such as when the options menu closes, and not every frame, because writing to disk is slow. `streamingAssetsPath` can be read-only, and `DontDestroyOnLoad` has nothing to do with the disk.'
     }
   }
 });

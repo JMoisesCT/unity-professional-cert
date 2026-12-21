@@ -1805,6 +1805,490 @@
   }
 
   /* ---------------------------------------------------------
+     14. JsonUtility: una lista en la raíz y la clase contenedora
+     --------------------------------------------------------- */
+
+  function mountJsonRoot(host, lang) {
+    const L = {
+      es: { save: 'Guardar (ToJson)', load: 'Cargar (FromJson)', mem: 'Memoria', file: 'save.json', empty: '(vacío)',
+        loaded: 'cargado', items: 'objetos', notYet: 'Pulsa «Guardar» para serializar el inventario.',
+        list: 'Una lista en la raíz no es un objeto: ' + code('JsonUtility') + ' escribe ' + code('{}') + ' y <b>no avisa</b>.',
+        array: 'Con un array pasa lo mismo: en la raíz solo admite objetos (clases o structs ' + code('[Serializable]') + ').',
+        wrap: 'La clase contenedora sí es un objeto, y su campo ' + code('List&lt;Item&gt;') + ' se serializa con todos sus elementos.',
+        loadBad: 'Al cargar, ' + code('{}') + ' no tiene datos: el inventario vuelve <b>vacío</b>.',
+        loadOk: 'Al cargar, ' + code('FromJson&lt;InventoryData&gt;') + ' recupera los <b>3</b> objetos.',
+        c1: '// "{}": la lista se pierde sin error' },
+      en: { save: 'Save (ToJson)', load: 'Load (FromJson)', mem: 'Memory', file: 'save.json', empty: '(empty)',
+        loaded: 'loaded', items: 'items', notYet: 'Press "Save" to serialize the inventory.',
+        list: 'A list at the root is not an object: ' + code('JsonUtility') + ' writes ' + code('{}') + ' and <b>gives no warning</b>.',
+        array: 'An array behaves the same: at the root it only accepts objects (' + code('[Serializable]') + ' classes or structs).',
+        wrap: 'The wrapper class is an object, and its ' + code('List&lt;Item&gt;') + ' field is serialized with all its elements.',
+        loadBad: 'On load, ' + code('{}') + ' holds no data: the inventory comes back <b>empty</b>.',
+        loadOk: 'On load, ' + code('FromJson&lt;InventoryData&gt;') + ' restores the <b>3</b> items.',
+        c1: '// "{}": the list is lost with no error' }
+    }[lang];
+    const ITEMS = [['sword', 1], ['potion', 3], ['key', 1]];
+    let mode = 'list', saveT = -1, loadT = -1, saved = null, loaded = null;
+    function reset() { saveT = -1; loadT = -1; saved = null; loaded = null; }
+    const ctl = controls(host);
+    seg(ctl, [{ v: 'list', l: 'List&lt;Item&gt;' }, { v: 'array', l: 'Item[]' }, { v: 'wrap', l: 'InventoryData' }], mode, (v) => { mode = v; reset(); });
+    const ctl2 = controls(host);
+    button(ctl2, L.save, () => { reset(); saveT = 0; }, true);
+    button(ctl2, L.load, () => { if (saved) { loadT = 0; loaded = null; } });
+    const stage = makeCanvas(host, (w) => (w < 560 ? 340 : 240));
+    const out = readout(host);
+    const cb = codeBlock(host);
+    const good = () => mode === 'wrap';
+    const jsonLines = () => (good()
+      ? ['{', '  "items": [', ...ITEMS.map((it, i) => '    { "id": "' + it[0] + '", "amount": ' + it[1] + ' }' + (i < 2 ? ',' : '')), '  ]', '}']
+      : ['{}']);
+
+    const stop = loop((dt) => {
+      if (saveT >= 0) { saveT += dt; if (saveT > 1.5 && !saved) saved = jsonLines(); }
+      if (loadT >= 0) { loadT += dt; if (loadT > 1 && loaded === null) loaded = good() ? 3 : 0; }
+      const c = colors();
+      const { ctx, w, h } = stage;
+      ctx.clearRect(0, 0, w, h);
+      const narrow = w < 560;
+      const M = narrow ? [10, 10, w - 20, 140] : [10, 10, w * 0.42 - 15, h - 20];
+      const J = narrow ? [10, 160, w - 20, h - 170] : [w * 0.42 + 5, 10, w * 0.58 - 15, h - 20];
+      zone(ctx, ...M, L.mem, c);
+      zone(ctx, ...J, L.file, c, { fill: c.bg, stroke: c.border });
+      // Contenedor en memoria
+      const B = [M[0] + 10, M[1] + 26, M[2] - 20, narrow ? 76 : 92];
+      let inner = B;
+      if (good()) {
+        node(ctx, ...B, '', c.bg, c.text, { stroke: c.ok });
+        text(ctx, fit(ctx, 'InventoryData data', B[2] - 16), B[0] + 8, B[1] + 12, c.ok);
+        inner = [B[0] + 8, B[1] + 24, B[2] - 16, B[3] - 30];
+      }
+      node(ctx, ...inner, '', c.soft, c.text, { stroke: good() ? c.border : c.bad });
+      text(ctx, fit(ctx, mode === 'array' ? 'Item[] items' : good() ? 'List<Item> items' : 'List<Item> inventory', inner[2] - 12, true), inner[0] + 6, inner[1] + 11, c.muted, { mono: true });
+      const cw = (inner[2] - 12 - 12) / 3;
+      const slot = (i) => [inner[0] + 6 + i * (cw + 6), inner[1] + inner[3] - 30];
+      // Línea de JSON donde aterriza cada objeto
+      const lineY = (i) => J[1] + 34 + i * 18;
+      ITEMS.forEach((it, i) => {
+        const [sx, sy] = slot(i);
+        let x = sx, y = sy, a = 1, cross = false;
+        if (saveT >= 0) {
+          const p = clamp((saveT - i * 0.18) / 0.9, 0, 1);
+          const tx = J[0] + 24, ty = lineY(2 + i) - 12;
+          if (good()) { const k = ease(p); x = lerp(sx, tx, k); y = lerp(sy, ty, k); a = p >= 1 ? 0 : 1; }
+          else {
+            const k = ease(Math.min(p, 0.6) / 0.6);
+            const mx = narrow ? sx : (M[0] + M[2] + J[0]) / 2 - cw / 2, my = narrow ? (M[1] + M[3] + J[1]) / 2 - 12 : sy;
+            x = lerp(sx, mx, k); y = lerp(sy, my, k);
+            a = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4; cross = p > 0.6 && p < 1;
+          }
+          // Copia que se queda en memoria
+          node(ctx, sx, sy, cw, 24, it[0], c.accentSoft, c.text, { r: 6 });
+        }
+        if (a > 0) {
+          ctx.globalAlpha = a;
+          node(ctx, x, y, cw, 24, it[0] + ' ×' + it[1], c.accent, '#fff', { r: 6 });
+          ctx.globalAlpha = 1;
+        }
+        if (cross) text(ctx, '✗', x + cw / 2, y - 10, c.bad, { align: 'center' });
+      });
+      // Resultado de la carga
+      if (loadT >= 0) {
+        const ry = M[1] + M[3] - 14;
+        if (loaded === null) {
+          const p = clamp(loadT, 0, 1);
+          const fx = J[0] + 20, fy = J[1] + 30;
+          ctx.globalAlpha = 1 - p * 0.5;
+          text(ctx, '{ }', lerp(fx, M[0] + 20, ease(p)), lerp(fy, ry, ease(p)), c.accent, { mono: true });
+          ctx.globalAlpha = 1;
+        } else {
+          text(ctx, fit(ctx, 'FromJson → ' + loaded + ' ' + L.items + (loaded ? '' : ' ' + L.empty), M[2] - 20), M[0] + 10, ry, loaded ? c.ok : c.bad);
+        }
+      }
+      // Texto del archivo
+      if (saved) {
+        saved.forEach((ln, i) => text(ctx, fit(ctx, ln, J[2] - 24, true), J[0] + 12, J[1] + 34 + i * 18, good() ? c.text : c.bad, { mono: true }));
+      } else if (saveT < 0) text(ctx, fit(ctx, '—', J[2] - 24), J[0] + 12, J[1] + 34, c.muted);
+
+      let msg = !saved && saveT < 0 ? L.notYet : (good() ? ok(L.wrap) : bad(mode === 'array' ? L.array : L.list));
+      if (loaded !== null) msg += '<p>' + (loaded ? ok(L.loadOk) : bad(L.loadBad)) + '</p>';
+      out(msg);
+      const src = mode === 'wrap'
+        ? ['[System.Serializable]', 'public class InventoryData', '{', '    public List<Item> items;', '}', '',
+          'var data = new InventoryData { items = inventory };', 'string json = JsonUtility.ToJson(data, true);', 'var back = JsonUtility.FromJson<InventoryData>(json);']
+        : mode === 'array'
+          ? ['Item[] items = inventory.ToArray();', 'string json = JsonUtility.ToJson(items);   ' + L.c1]
+          : ['List<Item> inventory = GetInventory();', 'string json = JsonUtility.ToJson(inventory);   ' + L.c1];
+      cb(src.join('\n'), mode === 'wrap' ? { 3: 'ok', 7: saveT >= 0 && !saved ? 'hl' : undefined, 8: loadT >= 0 && loaded === null ? 'hl' : undefined } : { 1: 'bad' });
+    });
+    return () => { stop(); stage.destroy(); };
+  }
+
+  /* ---------------------------------------------------------
+     15. Escenas aditivas: Single vs Additive y UnloadSceneAsync
+     --------------------------------------------------------- */
+
+  function mountAdditive(host, lang) {
+    const L = {
+      es: { load: 'Cargar el nivel siguiente', unload: 'Descargar el nivel anterior', reset: 'Reiniciar', loaded: 'Escenas cargadas', active: 'activa',
+        core: ['📷 Cámara', '🖥 UI', '⚙ GameManager'], level: ['🗺 Terreno', '👾 Enemigos'],
+        camera: 'Cámara', ui: 'UI', managers: 'gestores',
+        single: '<code>Single</code> (el modo por defecto) cierra <b>todas</b> las escenas abiertas, también <code>Core</code>, aunque sea la activa.',
+        lostCore: 'Se ha perdido <code>Core</code>: el nivel no tiene cámara, ni UI, ni gestores.',
+        additive: '<code>Additive</code> suma la escena nueva a las que ya están abiertas.',
+        both: 'Ahora hay dos niveles abiertos a la vez: descarga el anterior con <code>UnloadSceneAsync</code>.',
+        nothing: 'No hay ningún nivel anterior que descargar.',
+        activeHint: '<code>SetActiveScene</code> no carga nada: solo elige la escena activa (donde se crean los objetos nuevos y de la que se toma la iluminación).',
+        c1: '// Single: cierra todas las escenas, Core incluida' },
+      en: { load: 'Load the next level', unload: 'Unload the previous level', reset: 'Reset', loaded: 'Loaded scenes', active: 'active',
+        core: ['📷 Camera', '🖥 UI', '⚙ GameManager'], level: ['🗺 Terrain', '👾 Enemies'],
+        camera: 'Camera', ui: 'UI', managers: 'managers',
+        single: '<code>Single</code> (the default mode) closes <b>all</b> open scenes, including <code>Core</code>, even if it is the active one.',
+        lostCore: '<code>Core</code> is gone: the level has no camera, no UI and no managers.',
+        additive: '<code>Additive</code> adds the new scene to the ones already open.',
+        both: 'Two levels are open at the same time now: unload the previous one with <code>UnloadSceneAsync</code>.',
+        nothing: 'There is no previous level to unload.',
+        activeHint: '<code>SetActiveScene</code> loads nothing: it only picks the active scene (where new objects are created and where lighting comes from).',
+        c1: '// Single: closes every scene, Core included' }
+    }[lang];
+    let mode = 'add', scenes, active, nextN, last, flash;
+    const mk = (name, kind, a) => ({ name, kind, a: a || 0, target: 1, delay: 0 });
+    function reset() { scenes = [mk('Core', 'core', 1), mk('Level1', 'level', 1)]; active = 'Level1'; nextN = 2; last = null; flash = 0; }
+    reset();
+    function load() {
+      const name = 'Level' + nextN++;
+      const s = mk(name, 'level');
+      if (mode === 'single') { scenes.forEach((x) => { x.target = 0; }); s.delay = 0.5; }
+      scenes.push(s);
+      active = name; last = 'load'; flash = 0;
+    }
+    function unload() {
+      const old = scenes.find((x) => x.kind === 'level' && x.target === 1 && x.name !== active);
+      if (!old) { last = 'nothing'; return; }
+      old.target = 0; last = 'unload';
+    }
+    const ctl = controls(host);
+    seg(ctl, [{ v: 'add', l: 'LoadSceneMode.Additive' }, { v: 'single', l: 'LoadSceneMode.Single' }], mode, (v) => { mode = v; reset(); });
+    const ctl2 = controls(host);
+    button(ctl2, L.load, load, true);
+    button(ctl2, L.unload, unload);
+    button(ctl2, L.reset, reset);
+    const stage = makeCanvas(host, (w) => (w < 560 ? 330 : 220));
+    const out = readout(host);
+    const cb = codeBlock(host);
+
+    const stop = loop((dt) => {
+      flash += dt;
+      scenes.forEach((s) => {
+        if (s.delay > 0) { s.delay -= dt; return; }
+        s.a = clamp(s.a + (s.target ? dt : -dt) * 2.5, 0, 1);
+      });
+      scenes = scenes.filter((s) => s.target || s.a > 0);
+      const coreAlive = scenes.some((s) => s.kind === 'core' && s.target);
+      const levels = scenes.filter((s) => s.kind === 'level' && s.target).length;
+      const c = colors();
+      const { ctx, w, h } = stage;
+      ctx.clearRect(0, 0, w, h);
+      const narrow = w < 560;
+      const A = [10, 10, w - 20, h - 58];
+      zone(ctx, ...A, L.loaded, c);
+      const n = Math.max(scenes.length, narrow ? 1 : 3);
+      scenes.forEach((s, i) => {
+        let x, y, cw, ch;
+        if (narrow) {
+          ch = Math.min(64, (A[3] - 30 - (scenes.length - 1) * 8) / scenes.length);
+          cw = A[2] - 20; x = A[0] + 10; y = A[1] + 26 + i * (ch + 8);
+        } else {
+          cw = Math.min(180, (A[2] - 20 - (n - 1) * 10) / n); ch = A[3] - 36;
+          x = A[0] + 10 + i * (cw + 10); y = A[1] + 26;
+        }
+        const k = ease(s.a);
+        ctx.globalAlpha = k;
+        const yy = y + (1 - k) * 14;
+        const isCore = s.kind === 'core';
+        node(ctx, x, yy, cw, ch, '', c.bg, c.text, { stroke: isCore ? c.accent : c.border, lw: isCore ? 2 : 1.5 });
+        text(ctx, fit(ctx, s.name + (s.name === active ? '  ★ ' + L.active : ''), cw - 16), x + 8, yy + 13, isCore ? c.accent : c.text);
+        const rows = isCore ? L.core : L.level;
+        if (narrow) text(ctx, fit(ctx, rows.join('  '), cw - 16), x + 8, yy + Math.min(36, ch - 12), c.muted);
+        else rows.forEach((r, j) => text(ctx, fit(ctx, r, cw - 16), x + 8, yy + 38 + j * 20, c.muted));
+        ctx.globalAlpha = 1;
+      });
+      // Estado del juego
+      const sy = h - 24;
+      const st = [[L.camera, coreAlive], [L.ui, coreAlive], [L.managers, coreAlive]];
+      let sx = 14;
+      st.forEach(([label, on]) => {
+        const s = (on ? '✓ ' : '✗ ') + label;
+        const wd = chip(ctx, sx + (tw(ctx, s) + 14) / 2, sy, s, on ? c.okSoft : c.badSoft, on ? c.ok : c.bad);
+        sx += wd + 8;
+      });
+
+      let msg = mode === 'single' ? L.single : L.additive;
+      if (!coreAlive) msg += '<p>' + bad(L.lostCore) + '</p>';
+      else if (levels > 1) msg += '<p>' + warn(L.both) + '</p>';
+      else if (last === 'unload') msg += '<p>' + ok(code('Core') + ' + ' + code(active)) + '</p>';
+      if (last === 'nothing') msg += '<p>' + L.nothing + '</p>';
+      msg += '<p class="small">' + L.activeHint + '</p>';
+      out(msg);
+      // Nivel de la última carga (o el siguiente, si aún no se ha cargado ninguno)
+      const curN = last ? nextN - 1 : nextN;
+      const prev = 'Level' + (curN - 1), cur = 'Level' + curN;
+      const src = mode === 'single'
+        ? [L.c1, 'yield return SceneManager.LoadSceneAsync("' + cur + '");']
+        : ['yield return SceneManager.LoadSceneAsync("' + cur + '", LoadSceneMode.Additive);',
+          'SceneManager.SetActiveScene(SceneManager.GetSceneByName("' + cur + '"));',
+          'yield return SceneManager.UnloadSceneAsync("' + prev + '");'];
+      const busy = flash < 1;
+      cb(src.join('\n'), mode === 'single' ? { 1: coreAlive ? (busy ? 'hl' : undefined) : 'bad' } : { 0: last === 'load' && busy ? 'hl' : undefined, 1: last === 'load' && busy ? 'hl' : undefined, 2: last === 'unload' && busy ? 'ok' : undefined });
+    });
+    return () => { stop(); stage.destroy(); };
+  }
+
+  /* ---------------------------------------------------------
+     16. Experiencia y niveles: if vs while y la XP sobrante
+     --------------------------------------------------------- */
+
+  function mountXp(host, lang) {
+    const L = {
+      es: { small: '+40 XP (enemigo)', big: '+450 XP (misión)', reset: 'Reiniciar', level: 'Nivel', lost: 'XP perdida', ups: 'subidas de nivel en la última llamada',
+        cost: 'Coste del nivel: <code>XpToNext(level) = 100 × level</code>.',
+        ifMsg: 'Con <code>if</code>, cada llamada sube <b>un</b> nivel como mucho, y <code>xp = 0</code> tira lo que sobra.',
+        whileMsg: 'Con <code>while</code> se encadenan todas las subidas, y al restar el coste se conserva el sobrante.' },
+      en: { small: '+40 XP (enemy)', big: '+450 XP (quest)', reset: 'Reset', level: 'Level', lost: 'XP lost', ups: 'level-ups in the last call',
+        cost: 'Level cost: <code>XpToNext(level) = 100 × level</code>.',
+        ifMsg: 'With <code>if</code>, each call raises <b>one</b> level at most, and <code>xp = 0</code> throws the leftover away.',
+        whileMsg: 'With <code>while</code>, all the level-ups happen one after another, and subtracting the cost keeps the leftover.' }
+    }[lang];
+    const cost = (lv) => 100 * lv;
+    let mode = 'if', level, xp, lostTotal, queue, cur, disp, floats, lastUps;
+    function reset() { level = 1; xp = 0; lostTotal = 0; queue = []; cur = null; disp = { lv: 1, xp: 0, c: cost(1) }; floats = []; lastUps = 0; }
+    reset();
+    function add(n) {
+      let x = xp + n, ups = 0;
+      const st = [];
+      if (mode === 'while') {
+        let from = xp;
+        while (x >= cost(level)) { st.push({ k: 'fill', from, to: cost(level), c: cost(level) }); x -= cost(level); level++; ups++; st.push({ k: 'up', lv: level }); from = 0; }
+        st.push({ k: 'fill', from, to: x, c: cost(level) });
+        xp = x;
+      } else if (x >= cost(level)) {
+        st.push({ k: 'fill', from: xp, to: cost(level), c: cost(level) });
+        const lost = x - cost(level);
+        level++; ups = 1; xp = 0;
+        st.push({ k: 'up', lv: level });
+        if (lost > 0) { st.push({ k: 'lost', n: lost }); lostTotal += lost; }
+      } else { st.push({ k: 'fill', from: xp, to: x, c: cost(level) }); xp = x; }
+      lastUps = ups;
+      queue.push({ k: 'gain', n }, ...st);
+    }
+    const ctl = controls(host);
+    seg(ctl, [{ v: 'if', l: 'if + xp = 0' }, { v: 'while', l: 'while + xp -= cost' }], mode, (v) => { mode = v; reset(); });
+    const ctl2 = controls(host);
+    button(ctl2, L.small, () => add(40));
+    button(ctl2, L.big, () => add(450), true);
+    button(ctl2, L.reset, reset);
+    const stage = makeCanvas(host, 180);
+    const out = readout(host);
+    const cb = codeBlock(host);
+    const DUR = { gain: 0.35, fill: 0.5, up: 0.45, lost: 0.6 };
+
+    const stop = loop((dt) => {
+      if (!cur && queue.length) { cur = queue.shift(); cur.p = 0; }
+      if (cur) {
+        cur.p = Math.min(1, cur.p + dt / DUR[cur.k]);
+        if (cur.k === 'gain' && cur.p === 1) floats.push({ s: '+' + cur.n + ' XP', t: 0, good: true });
+        if (cur.k === 'fill') { disp.xp = lerp(cur.from, cur.to, ease(cur.p)); disp.c = cur.c; }
+        if (cur.k === 'up' && cur.p === 1) { disp.lv = cur.lv; disp.xp = 0; disp.c = cost(cur.lv); floats.push({ s: L.level + ' ' + cur.lv + '!', t: 0, good: true, up: true }); }
+        if (cur.k === 'lost' && cur.p === 1) floats.push({ s: '−' + cur.n + ' XP', t: 0, good: false });
+        if (cur.p === 1) cur = null;
+      }
+      floats.forEach((f) => { f.t += dt; });
+      floats = floats.filter((f) => f.t < 1.6);
+      const c = colors();
+      const { ctx, w, h } = stage;
+      ctx.clearRect(0, 0, w, h);
+      // Insignia de nivel
+      const bx = 52, by = 84;
+      const pulse = cur && cur.k === 'up' ? Math.sin(cur.p * Math.PI) * 6 : 0;
+      ctx.fillStyle = c.accent; ctx.beginPath(); ctx.arc(bx, by, 32 + pulse, 0, Math.PI * 2); ctx.fill();
+      text(ctx, L.level, bx, by - 10, '#fff', { align: 'center' });
+      ctx.font = '700 22px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(disp.lv), bx, by + 10);
+      // Barra de XP
+      const X = 100, W = w - X - 16, Y = 72, H = 24;
+      ctx.fillStyle = c.soft; roundRect(ctx, X, Y, W, H, 8); ctx.fill();
+      ctx.fillStyle = c.ok; roundRect(ctx, X, Y, Math.max(0, W * clamp(disp.xp / disp.c, 0, 1)), H, 8); ctx.fill();
+      ctx.strokeStyle = c.border; ctx.lineWidth = 1; roundRect(ctx, X, Y, W, H, 8); ctx.stroke();
+      text(ctx, Math.round(disp.xp) + ' / ' + disp.c + ' XP', X + W / 2, Y + H / 2, c.text, { align: 'center', mono: true });
+      // Derrame de XP perdida
+      if (cur && cur.k === 'lost') {
+        ctx.globalAlpha = 1 - cur.p;
+        for (let i = 0; i < 6; i++) {
+          const px = X + W - 6 + i * 4, py = Y + H / 2 + cur.p * (20 + i * 9);
+          ctx.fillStyle = c.bad; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+      // Textos flotantes
+      floats.forEach((f, i) => {
+        ctx.globalAlpha = clamp(1.6 - f.t, 0, 1);
+        // Subida de nivel sobre la insignia; XP ganada a la izquierda de la barra y XP perdida a la derecha
+        if (f.up) text(ctx, f.s, bx, by - 44 - f.t * 14, c.accent, { align: 'center', mono: true });
+        else text(ctx, f.s, f.good ? X + 4 : X + W, Y - 12 - f.t * 18 - (i % 2) * 4, f.good ? c.ok : c.bad, { mono: true, align: f.good ? 'left' : 'right' });
+        ctx.globalAlpha = 1;
+      });
+      // Marcadores
+      text(ctx, fit(ctx, L.lost + ': ' + lostTotal, W, true), X, Y + H + 20, lostTotal ? c.bad : c.muted, { mono: true });
+      text(ctx, fit(ctx, L.ups + ': ' + lastUps, W), X, Y + H + 40, c.muted);
+      text(ctx, fit(ctx, 'XpToNext(' + disp.lv + ') = ' + cost(disp.lv), W, true), X, Y + H + 60, c.muted, { mono: true });
+
+      out(L.cost + '<p>' + (mode === 'if' ? bad(L.ifMsg) : ok(L.whileMsg)) + '</p>');
+      const src = mode === 'if'
+        ? ['public void AddXp(int amount)', '{', '    xp += amount;', '    if (xp >= XpToNext(level))', '    {', '        level++;', '        xp = 0;', '        OnLevelUp?.Invoke(level);', '    }', '}']
+        : ['public void AddXp(int amount)', '{', '    xp += amount;', '    while (xp >= XpToNext(level))', '    {', '        xp -= XpToNext(level);', '        level++;', '        OnLevelUp?.Invoke(level);', '    }', '}'];
+      const m = {};
+      if (cur && cur.k === 'gain') m[2] = 'hl';
+      if (cur && cur.k === 'up') { m[3] = 'hl'; m[5] = 'hl'; m[6] = 'hl'; m[7] = 'hl'; }
+      if (cur && cur.k === 'lost') m[6] = 'bad';
+      if (mode === 'if' && !cur) m[6] = 'bad';
+      if (mode === 'while' && !cur) { m[3] = 'ok'; m[5] = 'ok'; }
+      cb(src.join('\n'), m);
+    });
+    return () => { stop(); stage.destroy(); };
+  }
+
+  /* ---------------------------------------------------------
+     17. PlayerPrefs: valor por defecto y PlayerPrefs.Save()
+     --------------------------------------------------------- */
+
+  function mountPrefs(host, lang) {
+    const L = {
+      es: { def: 'GetFloat con valor por defecto (1f)', save: 'PlayerPrefs.Save() al cambiar', open: 'Abrir el juego', change: 'Cambiar volumen a 0.4', quit: 'Salir del juego',
+        crash: 'Crash', wipe: 'Instalación nueva', game: 'Juego', mem: 'PlayerPrefs en memoria', disk: 'Disco', closed: 'cerrado', crashed: 'crash', running: 'abierto',
+        music: 'Música', none: '(sin claves)', muted: 'muda',
+        firstNoDef: 'La clave no existe y <code>GetFloat</code> devuelve <b>0</b>: la música empieza muda.',
+        firstDef: 'La clave no existe, así que se usa el valor por defecto <b>1</b>.',
+        readDisk: 'Al arrancar, Unity lee las preferencias guardadas en el disco.',
+        changed: '<code>SetFloat</code> solo cambia la copia en memoria.',
+        changedSaved: '<code>Save()</code> la escribe en el disco en ese momento.',
+        quitMsg: 'Al salir de forma normal, Unity escribe las preferencias en el disco (<code>OnApplicationQuit</code>).',
+        crashLost: 'Crash: <code>OnApplicationQuit</code> no se ejecuta y el cambio, que solo estaba en memoria, <b>se pierde</b>.',
+        crashKept: 'Crash, pero el cambio ya estaba en el disco gracias a <code>Save()</code>.',
+        notRunning: 'Primero abre el juego.', wiped: 'Sin datos guardados: como recién instalado.',
+        c1: '// 0 si la clave no existe' },
+      en: { def: 'GetFloat with a default value (1f)', save: 'PlayerPrefs.Save() on change', open: 'Open the game', change: 'Set volume to 0.4', quit: 'Quit the game',
+        crash: 'Crash', wipe: 'Fresh install', game: 'Game', mem: 'PlayerPrefs in memory', disk: 'Disk', closed: 'closed', crashed: 'crashed', running: 'running',
+        music: 'Music', none: '(no keys)', muted: 'muted',
+        firstNoDef: 'The key does not exist and <code>GetFloat</code> returns <b>0</b>: the music starts muted.',
+        firstDef: 'The key does not exist, so the default value <b>1</b> is used.',
+        readDisk: 'On startup, Unity reads the preferences saved on disk.',
+        changed: '<code>SetFloat</code> only changes the copy in memory.',
+        changedSaved: '<code>Save()</code> writes it to disk right away.',
+        quitMsg: 'On a normal quit, Unity writes the preferences to disk (<code>OnApplicationQuit</code>).',
+        crashLost: 'Crash: <code>OnApplicationQuit</code> never runs and the change, which was only in memory, <b>is lost</b>.',
+        crashKept: 'Crash, but the change was already on disk thanks to <code>Save()</code>.',
+        notRunning: 'Open the game first.', wiped: 'No saved data: like a fresh install.',
+        c1: '// 0 if the key does not exist' }
+    }[lang];
+    let useDef = false, useSave = false, disk = {}, mem = {}, state = 'closed', vol = 0, msgs = [], pulses = [];
+    function pulse(from, to) { pulses.push({ from, to, t: 0 }); }
+    function open() {
+      mem = Object.assign({}, disk); state = 'running';
+      const has = 'MusicVolume' in mem;
+      vol = has ? mem.MusicVolume : (useDef ? 1 : 0);
+      if (has) pulse('disk', 'mem');
+      msgs = [has ? L.readDisk : (useDef ? ok(L.firstDef) : bad(L.firstNoDef))];
+    }
+    function change() {
+      if (state !== 'running') { msgs = [L.notRunning]; return; }
+      vol = 0.4; mem.MusicVolume = 0.4; pulse('game', 'mem');
+      msgs = [L.changed];
+      if (useSave) { disk.MusicVolume = 0.4; pulse('mem', 'disk'); msgs.push(ok(L.changedSaved)); }
+    }
+    function quit() {
+      if (state !== 'running') { msgs = [L.notRunning]; return; }
+      disk = Object.assign({}, mem); state = 'closed'; pulse('mem', 'disk'); msgs = [ok(L.quitMsg)];
+    }
+    function crash() {
+      if (state !== 'running') { msgs = [L.notRunning]; return; }
+      state = 'crashed';
+      const kept = mem.MusicVolume === disk.MusicVolume;
+      msgs = [kept ? ok(L.crashKept) : bad(L.crashLost)];
+      mem = {};
+    }
+    function wipe() { disk = {}; mem = {}; state = 'closed'; vol = 0; msgs = [L.wiped]; }
+    const ctl = controls(host);
+    toggle(ctl, L.def, useDef, (v) => { useDef = v; });
+    toggle(ctl, L.save, useSave, (v) => { useSave = v; });
+    const ctl2 = controls(host);
+    button(ctl2, L.open, open, true);
+    button(ctl2, L.change, change);
+    button(ctl2, L.quit, quit);
+    button(ctl2, L.crash, crash);
+    button(ctl2, L.wipe, wipe);
+    const stage = makeCanvas(host, (w) => (w < 560 ? 300 : 170));
+    const out = readout(host);
+    const cb = codeBlock(host);
+    open();
+
+    const stop = loop((dt) => {
+      pulses.forEach((p) => { p.t += dt; });
+      pulses = pulses.filter((p) => p.t < 0.8);
+      const c = colors();
+      const { ctx, w, h } = stage;
+      ctx.clearRect(0, 0, w, h);
+      const narrow = w < 560;
+      const B = {};
+      if (narrow) {
+        B.game = [10, 10, w - 20, 80]; B.mem = [10, 110, w - 20, 80]; B.disk = [10, 210, w - 20, 80];
+      } else {
+        const bw = (w - 20 - 2 * 40) / 3;
+        B.game = [10, 20, bw, h - 40]; B.mem = [10 + bw + 40, 20, bw, h - 40]; B.disk = [10 + 2 * (bw + 40), 20, bw, h - 40];
+      }
+      // Juego
+      const G = B.game;
+      const stLabel = state === 'running' ? L.running : state === 'crashed' ? L.crashed : L.closed;
+      zone(ctx, ...G, L.game + ' · ' + stLabel, c, { stroke: state === 'crashed' ? c.bad : state === 'running' ? c.ok : c.border });
+      if (state === 'running') {
+        const sx = G[0] + 12, sw = G[2] - 24, sy = G[1] + G[3] / 2 + 6;
+        text(ctx, fit(ctx, (vol > 0 ? '🎵 ' : '🔇 ') + L.music + ': ' + vol.toFixed(1) + (vol > 0 ? '' : ' (' + L.muted + ')'), sw), sx, sy - 18, vol > 0 ? c.text : c.bad);
+        ctx.fillStyle = c.border; roundRect(ctx, sx, sy, sw, 6, 3); ctx.fill();
+        ctx.fillStyle = c.accent; roundRect(ctx, sx, sy, sw * vol, 6, 3); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + sw * vol, sy + 3, 8, 0, Math.PI * 2); ctx.fill();
+      } else text(ctx, state === 'crashed' ? '💥' : '⏻', G[0] + G[2] / 2, G[1] + G[3] / 2 + 6, c.muted, { align: 'center' });
+      // Memoria y disco
+      const kv = (Z, title, data, dim) => {
+        zone(ctx, ...Z, title, c, { fill: c.bg, stroke: c.border });
+        const has = 'MusicVolume' in data;
+        ctx.globalAlpha = dim ? 0.4 : 1;
+        text(ctx, fit(ctx, has ? '"MusicVolume" = ' + data.MusicVolume.toFixed(1) : L.none, Z[2] - 20, true), Z[0] + 10, Z[1] + Z[3] / 2 + 6, has ? c.text : c.muted, { mono: true });
+        ctx.globalAlpha = 1;
+      };
+      kv(B.mem, L.mem, mem, state !== 'running');
+      kv(B.disk, L.disk + ' 💾', disk, false);
+      // Pulsos de escritura y lectura
+      pulses.forEach((p) => {
+        const a = B[p.from], b = B[p.to];
+        const k = ease(clamp(p.t / 0.6, 0, 1));
+        const ax = narrow ? a[0] + a[2] / 2 : (p.from === 'disk' ? a[0] : a[0] + a[2]);
+        const bx2 = narrow ? b[0] + b[2] / 2 : (p.from === 'disk' ? b[0] + b[2] : b[0]);
+        const ay = narrow ? (p.from === 'disk' ? a[1] : a[1] + a[3]) : a[1] + a[3] / 2;
+        const by2 = narrow ? (p.from === 'disk' ? b[1] + b[3] : b[1]) : b[1] + b[3] / 2;
+        if (k > 0.05) arrow(ctx, ax, ay, lerp(ax, bx2, k), lerp(ay, by2, k), c.accent, 2.5);
+      });
+
+      out(msgs.map((m, i) => (i ? '<p>' + m + '</p>' : m)).join(''));
+      const src = ['void Start()', '{',
+        '    float vol = PlayerPrefs.GetFloat("MusicVolume"' + (useDef ? ', 1f);' : ');   ' + L.c1),
+        '    musicSlider.value = vol;', '}', '',
+        'public void OnVolumeChanged(float v)', '{', '    PlayerPrefs.SetFloat("MusicVolume", v);'];
+      if (useSave) src.push('    PlayerPrefs.Save();');
+      src.push('}');
+      cb(src.join('\n'), { 2: useDef ? 'ok' : 'bad', 9: useSave ? 'ok' : undefined });
+    });
+    return () => { stop(); stage.destroy(); };
+  }
+
+  /* ---------------------------------------------------------
      Catálogo
      --------------------------------------------------------- */
 
@@ -1951,6 +2435,50 @@
         en: { title: 'UI Toolkit: Q<Button>() and the clicked event',
           summary: 'In UI Toolkit the interface is a tree of `VisualElement`s built from UXML, not GameObjects. A `UIDocument` exposes it as `rootVisualElement`, and `Q<T>(name)` searches it by type and name. Run each query, watch it walk the tree, then click Play.',
           points: ['`root.Q<Button>("play-button")` matches by type **and** `name`.', 'The UI Toolkit `Button` exposes the `clicked` event: `btn.clicked += OnPlay;`.', '`GameObject.Find` cannot find UXML elements.', '`onClick.AddListener` belongs to uGUI (`UnityEngine.UI.Button`).'] }
+      }
+    },
+    {
+      id: 'json-raiz', questions: ['sys-21'], domain: 'systems', practice: P('Persistencia'), icon: '🧺', mount: mountJsonRoot,
+      text: {
+        es: { title: 'JsonUtility: listas en la raíz y clase contenedora',
+          summary: 'En la raíz, `JsonUtility` solo serializa **objetos**. Si le pasas una `List<T>` o un array sueltos, escribe `{}` y no avisa. Como **campo** de una clase `[Serializable]`, en cambio, la lista sí se guarda. Guarda el inventario de las tres formas y vuelve a cargarlo.',
+          points: ['`JsonUtility.ToJson(lista)` o `ToJson(array)` → `{}`, sin error.', 'Solución: una clase contenedora, como `class InventoryData { public List<Item> items; }`.', 'Para cargar: `JsonUtility.FromJson<InventoryData>(json).items`.', '`prettyPrint` (segundo parámetro de `ToJson`) solo añade saltos de línea.'] },
+        en: { title: 'JsonUtility: lists at the root and a wrapper class',
+          summary: 'At the root, `JsonUtility` only serializes **objects**. If you pass it a bare `List<T>` or array, it writes `{}` and gives no warning. As a **field** of a `[Serializable]` class, though, the list is saved. Save the inventory in the three ways and load it back.',
+          points: ['`JsonUtility.ToJson(list)` or `ToJson(array)` → `{}`, with no error.', 'Fix: a wrapper class, such as `class InventoryData { public List<Item> items; }`.', 'To load: `JsonUtility.FromJson<InventoryData>(json).items`.', '`prettyPrint` (the second parameter of `ToJson`) only adds line breaks.'] }
+      }
+    },
+    {
+      id: 'escenas-aditivas', questions: ['sys-22'], domain: 'systems', practice: P('Escenas'), icon: '🧱', mount: mountAdditive,
+      text: {
+        es: { title: 'Escenas aditivas: una escena Core siempre cargada',
+          summary: 'Una escena `Core` con la cámara, la UI y los gestores puede quedarse abierta mientras los niveles se cargan y descargan a su lado. El modo de carga decide qué pasa con las escenas abiertas. Carga niveles en los dos modos y fíjate en qué le pasa a `Core`.',
+          points: ['`LoadSceneMode.Single` (por defecto) cierra **todas** las escenas abiertas, también la activa.', '`LoadSceneMode.Additive` suma la escena nueva a las que ya están.', '`SceneManager.UnloadSceneAsync("Level1")` descarga solo esa escena.', '`SetActiveScene` no carga nada: elige dónde se crean los objetos nuevos y de qué escena se toma la iluminación.'] },
+        en: { title: 'Additive scenes: a Core scene that is always loaded',
+          summary: 'A `Core` scene with the camera, the UI and the managers can stay open while levels are loaded and unloaded next to it. The load mode decides what happens to the open scenes. Load levels in both modes and watch what happens to `Core`.',
+          points: ['`LoadSceneMode.Single` (the default) closes **all** open scenes, including the active one.', '`LoadSceneMode.Additive` adds the new scene to the ones already open.', '`SceneManager.UnloadSceneAsync("Level1")` unloads only that scene.', '`SetActiveScene` loads nothing: it picks where new objects are created and which scene lighting comes from.'] }
+      }
+    },
+    {
+      id: 'xp-niveles', questions: ['sys-23'], domain: 'systems', practice: P('Progresión'), icon: '⭐', mount: mountXp,
+      text: {
+        es: { title: 'Experiencia y niveles: no perder la XP sobrante',
+          summary: 'Una recompensa grande puede dar para varios niveles. Con `if` y `xp = 0`, cada llamada sube un nivel como mucho y el resto se pierde. Con `while` y restando el coste, se encadenan todas las subidas y se conserva el sobrante. Da experiencia poco a poco y de golpe con las dos versiones.',
+          points: ['`while (xp >= XpToNext(level)) { xp -= XpToNext(level); level++; }`.', 'Restar el coste conserva el sobrante; `xp = 0` lo descarta.', 'Lanza `OnLevelUp` dentro del bucle, una vez por nivel.', 'No lo compruebes en `Update`: hazlo cuando cambia la experiencia.'] },
+        en: { title: 'Experience and levels: keeping the leftover XP',
+          summary: 'A big reward can be worth several levels. With `if` and `xp = 0`, each call raises one level at most and the rest is lost. With `while` and subtracting the cost, all the level-ups happen in a row and the leftover is kept. Give experience a little at a time and all at once with both versions.',
+          points: ['`while (xp >= XpToNext(level)) { xp -= XpToNext(level); level++; }`.', 'Subtracting the cost keeps the leftover; `xp = 0` throws it away.', 'Raise `OnLevelUp` inside the loop, once per level.', 'Do not check it in `Update`: do it when the experience changes.'] }
+      }
+    },
+    {
+      id: 'playerprefs-ajustes', questions: ['sys-24', 'sys-25'], domain: 'systems', practice: P('Ajustes'), icon: '🔧', mount: mountPrefs,
+      text: {
+        es: { title: 'PlayerPrefs: valores por defecto y Save()',
+          summary: '`PlayerPrefs` trabaja con una copia en memoria: Unity la lee del disco al arrancar y la escribe al salir de forma normal. Si la clave no existe, `GetFloat` devuelve 0 salvo que le pases un valor por defecto. Abre el juego por primera vez, cambia el volumen y luego sal o provoca un crash, con y sin `Save()`.',
+          points: ['`GetFloat("MusicVolume", 1f)`: el segundo parámetro es el valor si la clave no existe (sin él, `0`, `0` o `""`).', '`PlayerPrefs.HasKey(key)` comprueba si existe.', '`SetFloat` cambia la memoria; Unity escribe en disco en `OnApplicationQuit`.', 'Tras un crash no hay `OnApplicationQuit`: llama a `PlayerPrefs.Save()` en momentos razonables (al cerrar las opciones), no en cada frame.'] },
+        en: { title: 'PlayerPrefs: default values and Save()',
+          summary: '`PlayerPrefs` works on a copy in memory: Unity reads it from disk on startup and writes it on a normal quit. If the key does not exist, `GetFloat` returns 0 unless you pass a default value. Open the game for the first time, change the volume, then quit or crash, with and without `Save()`.',
+          points: ['`GetFloat("MusicVolume", 1f)`: the second parameter is the value if the key does not exist (without it, `0`, `0` or `""`).', '`PlayerPrefs.HasKey(key)` checks whether it exists.', '`SetFloat` changes memory; Unity writes to disk in `OnApplicationQuit`.', 'After a crash there is no `OnApplicationQuit`: call `PlayerPrefs.Save()` at sensible moments (when the options close), not every frame.'] }
       }
     }
   );
