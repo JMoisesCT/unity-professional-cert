@@ -1605,6 +1605,601 @@
   }
 
   /* ---------------------------------------------------------
+     Utilidades de las demos 10–14
+     --------------------------------------------------------- */
+
+  const vOk = (s) => '<b style="color:var(--ok)">✓</b> ' + s;
+  const vBad = (s) => '<b style="color:var(--bad)">✗</b> ' + s;
+  const vWarn = (s) => '<b style="color:var(--warn)">⚠</b> ' + s;
+  // Tarjeta con título que nunca se sale de su caja.
+  function card(ctx, c, x, y, w, h, title, opts) {
+    opts = opts || {};
+    ctx.fillStyle = opts.fill || c.soft; roundRect(ctx, x, y, w, h, 8); ctx.fill();
+    if (opts.stroke) { ctx.strokeStyle = opts.stroke; ctx.lineWidth = opts.lw || 1.5; ctx.stroke(); }
+    if (title) text(ctx, fit(ctx, title, w - 16), x + 8, y + 13, opts.titleColor || c.muted);
+  }
+
+  /* ---------------------------------------------------------
+     10. Load Type de un AudioClip: memoria, CPU y disco
+     --------------------------------------------------------- */
+
+  function mountLoadType(host, lang) {
+    const L = {
+      es: { clips: ['Música (4 min)', 'Disparo (0,3 s, 20 por segundo)'], nodes: ['Disco', 'RAM', 'CPU', '🔊'], decode: 'decodificar',
+        rows: ['Memoria', 'CPU al sonar', 'Disco al sonar', 'Latencia'], replay: 'Volver a cargar la escena', loading: 'cargando la escena…',
+        v: {
+          music: {
+            dec: ['42 MB', 'ninguna', 'ninguno', 'inmediata'], comp: ['≈ 4 MB', 'media', 'ninguno', 'mínima'], stream: ['≈ 0,2 MB', 'media', 'continuo', 'algo de retraso'] },
+          shot: {
+            dec: ['53 KB', 'ninguna', 'ninguno', 'inmediata'], comp: ['≈ 6 KB', 'alta (20 por segundo)', 'ninguno', 'mínima'], stream: ['≈ 200 KB por clip', 'alta', 'un stream por disparo', 'retraso'] }
+        },
+        why: {
+          music: {
+            dec: vBad('Una sola pista ocupa <b>42 MB</b> de PCM sin comprimir durante todo el nivel.'),
+            comp: vWarn('Aceptable: unos 4 MB en memoria y CPU para decodificarla mientras suena. Para una pista larga, Streaming ahorra más.'),
+            stream: vOk('Lo ideal para música y ambientes largos: casi no ocupa memoria; se lee y decodifica desde el disco mientras suena.') },
+          shot: {
+            dec: vOk('Lo ideal para sonidos cortos y frecuentes: 53 KB de PCM y <b>cero CPU</b> al sonar, aunque suene 20 veces por segundo.'),
+            comp: vWarn('Ocupa poco, pero cada disparo se decodifica al sonar: a 20 por segundo, se nota en la CPU.'),
+            stream: vBad('Lo peor: unos 200 KB de coste fijo (más que el propio clip), un acceso a disco por disparo y algo de retraso al empezar.') }
+        },
+        c0: '// Editor: lo mismo que cambiar Load Type en el Inspector del clip' },
+      en: { clips: ['Music (4 min)', 'Gunshot (0.3 s, 20 per second)'], nodes: ['Disk', 'RAM', 'CPU', '🔊'], decode: 'decode',
+        rows: ['Memory', 'CPU while playing', 'Disk while playing', 'Latency'], replay: 'Load the scene again', loading: 'loading the scene…',
+        v: {
+          music: {
+            dec: ['42 MB', 'none', 'none', 'instant'], comp: ['≈ 4 MB', 'medium', 'none', 'minimal'], stream: ['≈ 0.2 MB', 'medium', 'continuous', 'some delay'] },
+          shot: {
+            dec: ['53 KB', 'none', 'none', 'instant'], comp: ['≈ 6 KB', 'high (20 per second)', 'none', 'minimal'], stream: ['≈ 200 KB per clip', 'high', 'one stream per shot', 'delay'] }
+        },
+        why: {
+          music: {
+            dec: vBad('A single track takes <b>42 MB</b> of uncompressed PCM for the whole level.'),
+            comp: vWarn('Acceptable: about 4 MB in memory and CPU to decode it while it plays. For a long track, Streaming saves more.'),
+            stream: vOk('Ideal for long music and ambience: it uses almost no memory; it is read and decoded from disk while it plays.') },
+          shot: {
+            dec: vOk('Ideal for short, frequent sounds: 53 KB of PCM and <b>zero CPU</b> while playing, even 20 times per second.'),
+            comp: vWarn('It is small, but every shot is decoded when it plays: at 20 per second, the CPU feels it.'),
+            stream: vBad('The worst: about 200 KB of fixed overhead (more than the clip itself), one disk access per shot and some delay at the start.') }
+        },
+        c0: '// Editor: the same as changing Load Type in the clip\'s Inspector' }
+    }[lang];
+    // Niveles de 0 a 1 para las barras: memoria, CPU, disco y latencia.
+    const LV = {
+      music: { dec: [1, 0.03, 0, 0.03], comp: [0.35, 0.45, 0, 0.12], stream: [0.08, 0.45, 0.55, 0.4] },
+      shot: { dec: [0.06, 0.03, 0, 0.03], comp: [0.02, 0.8, 0, 0.12], stream: [0.22, 0.8, 0.85, 0.5] }
+    };
+    const PATHS = { dec: [1, 3], comp: [1, 2, 3], stream: [0, 1, 2, 3] };
+    const ENUM = { dec: 'DecompressOnLoad', comp: 'CompressedInMemory', stream: 'Streaming' };
+    let clip = 'music', type = 'stream', t = 0, packets = [], acc = 0;
+    function restart() { t = 0; packets = []; acc = 0; }
+    const ctl = controls(host);
+    seg(ctl, [{ v: 'music', l: L.clips[0] }, { v: 'shot', l: L.clips[1] }], clip, (v) => { clip = v; restart(); });
+    const ctl2 = controls(host);
+    seg(ctl2, [{ v: 'dec', l: 'Decompress On Load' }, { v: 'comp', l: 'Compressed In Memory' }, { v: 'stream', l: 'Streaming' }], type, (v) => { type = v; restart(); });
+    button(ctl2, L.replay, restart);
+    const stage = makeCanvas(host, (w) => (w < 560 ? 270 : 240));
+    const out = readout(host);
+    const cb = codeBlock(host);
+    const LOAD = 1.3;
+
+    const stop = loop((dt) => {
+      t += dt;
+      const playing = t > LOAD;
+      if (playing) {
+        acc += dt;
+        const every = clip === 'music' ? 0.3 : 0.07;
+        while (acc >= every) { acc -= every; packets.push({ p: 0 }); }
+      }
+      const path = PATHS[type];
+      const segT = clip === 'music' ? 0.45 : 0.3;
+      packets.forEach((k) => { k.p += dt / (segT * (path.length - 1)); });
+      packets = packets.filter((k) => k.p < 1);
+      const c = colors();
+      const { ctx, w, h } = stage;
+      ctx.clearRect(0, 0, w, h);
+      const lv = LV[clip][type], vals = L.v[clip][type];
+      // Nodos
+      const gap = 18, nw = (w - 20 - 3 * gap) / 4, ny = 26, nh = 58;
+      const NX = (i) => 10 + i * (nw + gap);
+      const centers = [0, 1, 2, 3].map((i) => [NX(i) + nw / 2, ny + nh / 2]);
+      for (let i = 0; i < 3; i++) line2(ctx, NX(i) + nw, ny + nh / 2, NX(i + 1), ny + nh / 2, c.border);
+      [0, 1, 2, 3].forEach((i) => {
+        const used = path.includes(i) || (i === 0 && !playing && type !== 'stream') || (i === 1);
+        const fill = i === 2 && path.includes(2) && playing ? c.warnSoft : c.soft;
+        card(ctx, c, NX(i), ny, nw, nh, '', { fill, stroke: used ? c.accent : c.border });
+        text(ctx, fit(ctx, L.nodes[i], nw - 8), NX(i) + nw / 2, ny + 16, c.text, { align: 'center' });
+        if (i === 2) text(ctx, fit(ctx, L.decode, nw - 8), NX(i) + nw / 2, ny + nh - 14, c.muted, { align: 'center' });
+      });
+      // Bloque de datos en RAM
+      const ram = [NX(1) + 8, ny + 26, nw - 16, nh - 32];
+      const loadK = ease(clamp(t / LOAD, 0, 1));
+      const memK = lv[0];
+      if (type !== 'stream') {
+        if (!playing) {
+          // El clip viaja del disco a la RAM (y se descomprime si es Decompress On Load)
+          const x = lerp(NX(0) + 8, ram[0], loadK);
+          const wd = lerp(ram[2] * 0.2, ram[2] * Math.max(0.2, memK), type === 'dec' ? loadK : 0);
+          ctx.fillStyle = type === 'dec' && loadK > 0.5 ? c.bad : c.accent; roundRect(ctx, x, ram[1], Math.max(6, wd), ram[3], 4); ctx.fill();
+        } else {
+          ctx.fillStyle = type === 'dec' ? c.bad : c.accent; roundRect(ctx, ram[0], ram[1], Math.max(6, ram[2] * Math.max(0.2, memK)), ram[3], 4); ctx.fill();
+        }
+      } else {
+        ctx.strokeStyle = c.accent; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+        roundRect(ctx, ram[0], ram[1], ram[2] * 0.3, ram[3], 4); ctx.stroke(); ctx.setLineDash([]);
+      }
+      if (!playing) text(ctx, L.loading, 10, 12, c.muted);
+      // Paquetes durante la reproducción
+      packets.forEach((k) => {
+        const f = k.p * (path.length - 1);
+        const i = Math.min(path.length - 2, Math.floor(f));
+        const a = centers[path[i]], b = centers[path[i + 1]], u = f - i;
+        let x = lerp(a[0], b[0], u), y = lerp(a[1], b[1], u);
+        if (type === 'dec') y -= Math.sin(u * Math.PI) * (nh * 0.7); // salta por encima de la CPU
+        ctx.fillStyle = path[i] >= 2 || (type === 'dec') ? c.ok : c.accent;
+        ctx.beginPath(); ctx.arc(x, y, clip === 'music' ? 4 : 3, 0, Math.PI * 2); ctx.fill();
+      });
+      // Barras
+      const top = ny + nh + 22, rh = (h - top - 6) / 4;
+      const lw = Math.min(150, w * 0.32);
+      L.rows.forEach((r, i) => {
+        const y = top + i * rh + rh / 2;
+        text(ctx, fit(ctx, r, lw - 8), 10, y, c.muted);
+        const bx = 10 + lw, bw = w - 20 - lw;
+        ctx.fillStyle = c.soft; roundRect(ctx, bx, y - 8, bw, 16, 5); ctx.fill();
+        const k = lv[i], col = k > 0.6 ? c.bad : k > 0.3 ? c.warn : c.ok;
+        if (k > 0) { ctx.fillStyle = col; roundRect(ctx, bx, y - 8, Math.max(8, bw * k), 16, 5); ctx.fill(); }
+        const off = k > 0.55 ? 0 : bw * k;
+        text(ctx, fit(ctx, vals[i], Math.max(20, bw - 16 - off)), bx + 8 + off, y, k > 0.55 ? '#fff' : c.text);
+      });
+
+      out(L.why[clip][type]);
+      cb([L.c0, 'var importer = (AudioImporter)AssetImporter.GetAtPath(path);', 'var s = importer.defaultSampleSettings;',
+        's.loadType = AudioClipLoadType.' + ENUM[type] + ';', 'importer.defaultSampleSettings = s;', 'importer.SaveAndReimport();'].join('\n'),
+      { 3: (clip === 'music' && type === 'stream') || (clip === 'shot' && type === 'dec') ? 'ok' : (clip === 'music' && type === 'dec') || (clip === 'shot' && type === 'stream') ? 'bad' : 'hl' });
+    });
+    function line2(ctx, x1, y1, x2, y2, col) { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+    return () => { stop(); stage.destroy(); };
+  }
+
+  /* ---------------------------------------------------------
+     11. Instantiate devuelve la copia: no modifiques el prefab
+     --------------------------------------------------------- */
+
+  function mountClone(host, lang) {
+    const L = {
+      es: { spawn: 'Spawn()', exit: 'Salir del Play Mode', restore: 'Restaurar el prefab', project: 'Project (asset)', scene: 'Escena', prefab: 'Enemy (prefab)', hp: 'vida',
+        hint: 'Pulsa <b>Spawn()</b> varias veces y mira dónde se aplica <code>health = 50</code>.',
+        bad1: 'Cambias el <b>prefab</b>, no la copia: el primer enemigo conserva la vida que tenía el prefab cuando se copió.',
+        bad2: 'Los siguientes salen con 50, porque ahora es el prefab el que tiene 50.',
+        badExit: 'Al salir del Play Mode, la escena vuelve a su estado, pero el <b>asset</b> se queda con 50.',
+        good: '<code>Instantiate</code> devuelve la copia (ya como <code>Enemy</code>, sin <code>GetComponent</code>): cambias solo ese enemigo y el prefab sigue intacto.',
+        exited: 'Play Mode terminado: la escena se ha vaciado.',
+        c1: '// ✗ modifica el asset, no la copia', c2: '// ✓ solo esta copia' },
+      en: { spawn: 'Spawn()', exit: 'Exit Play Mode', restore: 'Restore the prefab', project: 'Project (asset)', scene: 'Scene', prefab: 'Enemy (prefab)', hp: 'health',
+        hint: 'Press <b>Spawn()</b> several times and see where <code>health = 50</code> is applied.',
+        bad1: 'You change the <b>prefab</b>, not the copy: the first enemy keeps the health the prefab had when it was copied.',
+        bad2: 'Later ones spawn with 50, because now the prefab itself has 50.',
+        badExit: 'When you exit Play Mode, the scene goes back to its state, but the <b>asset</b> stays at 50.',
+        good: '<code>Instantiate</code> returns the copy (already as <code>Enemy</code>, with no <code>GetComponent</code>): you change only that enemy and the prefab stays intact.',
+        exited: 'Play Mode ended: the scene has been cleared.',
+        c1: '// ✗ changes the asset, not the copy', c2: '// ✓ only this copy' }
+    }[lang];
+    const MAX = 5;
+    let mode = 'prefab', prefabHp = 100, enemies = [], exited = false, flashPrefab = 0;
+    function spawn() {
+      exited = false;
+      if (enemies.length >= MAX) enemies.shift();
+      enemies.push({ hp: prefabHp, t: 0, applied: false, flash: 0 });
+    }
+    const ctl = controls(host);
+    seg(ctl, [{ v: 'prefab', l: 'enemyPrefab.health = 50' }, { v: 'inst', l: 'e = Instantiate(…); e.health = 50' }], mode, (v) => { mode = v; enemies = []; prefabHp = 100; exited = false; });
+    const ctl2 = controls(host);
+    button(ctl2, L.spawn, spawn, true);
+    button(ctl2, L.exit, () => { enemies = []; exited = true; });
+    button(ctl2, L.restore, () => { prefabHp = 100; flashPrefab = 0.6; });
+    const stage = makeCanvas(host, (w) => (w < 560 ? 300 : 200));
+    const out = readout(host);
+    const cb = codeBlock(host);
+
+    const stop = loop((dt) => {
+      flashPrefab = Math.max(0, flashPrefab - dt);
+      enemies.forEach((e) => {
+        e.t += dt; e.flash = Math.max(0, e.flash - dt);
+        if (!e.applied && e.t > 0.8) {
+          e.applied = true;
+          if (mode === 'prefab') { prefabHp = 50; flashPrefab = 0.6; } else { e.hp = 50; e.flash = 0.6; }
+        }
+      });
+      const c = colors();
+      const { ctx, w, h } = stage;
+      ctx.clearRect(0, 0, w, h);
+      const narrow = w < 560;
+      const P = narrow ? [10, 10, w - 20, 100] : [10, 10, w * 0.3 - 15, h - 20];
+      const S = narrow ? [10, 120, w - 20, h - 130] : [w * 0.3 + 5, 10, w * 0.7 - 15, h - 20];
+      card(ctx, c, ...P, L.project, { stroke: mode === 'prefab' && prefabHp !== 100 ? c.bad : null });
+      card(ctx, c, ...S, L.scene, { fill: c.bg, stroke: c.border });
+      // Prefab
+      const pw = Math.min(140, P[2] - 20), ph = 58;
+      const pr = [P[0] + (P[2] - pw) / 2, P[1] + (P[3] - ph) / 2 + 8, pw, ph];
+      node(ctx, pr, c.accentSoft, flashPrefab > 0 ? c.bad : c.accent, '📦 ' + L.prefab, L.hp + ' ' + prefabHp, c, prefabHp !== 100 ? c.bad : c.text);
+      // Enemigos en la escena
+      const ew = Math.min(96, (S[2] - 20 - (MAX - 1) * 8) / MAX), eh = 58;
+      enemies.forEach((e, i) => {
+        const sx = S[0] + 10 + i * (ew + 8), sy = S[1] + (S[3] - eh) / 2 + 8;
+        const k = ease(clamp(e.t / 0.5, 0, 1));
+        const x = lerp(pr[0] + (pw - ew) / 2, sx, k), y = lerp(pr[1], sy, k);
+        node(ctx, [x, y, ew, eh], c.soft, e.flash > 0 ? c.ok : c.border, '👾 #' + (i + 1), L.hp + ' ' + e.hp, c, e.hp === 50 ? c.ok : c.text);
+        // Flecha de la asignación health = 50
+        if (e.t > 0.55 && e.t < 1.2) {
+          const tgt = mode === 'prefab' ? [pr[0] + pw / 2, pr[1] + ph] : [sx + ew / 2, sy + eh];
+          const from = [narrow ? w / 2 : S[0] + S[2] / 2, h - 8];
+          const kk = ease(clamp((e.t - 0.55) / 0.3, 0, 1));
+          ctx.globalAlpha = clamp((1.2 - e.t) / 0.2, 0, 1);
+          if (kk > 0.05) arrow(ctx, from[0], from[1], lerp(from[0], tgt[0], kk), lerp(from[1], tgt[1] + 6, kk), mode === 'prefab' ? c.bad : c.ok, 2.5);
+          ctx.globalAlpha = 1;
+        }
+      });
+      if (exited) text(ctx, fit(ctx, L.exited, S[2] - 20), S[0] + 10, S[1] + S[3] / 2, c.muted);
+
+      let msg = L.hint;
+      if (mode === 'inst' && enemies.length) msg = vOk(L.good);
+      if (mode === 'prefab' && enemies.some((e) => e.applied)) msg = vBad(L.bad1) + (enemies.length > 1 ? '<p>' + L.bad2 + '</p>' : '');
+      if (mode === 'prefab' && exited && prefabHp !== 100) msg = vBad(L.badExit);
+      out(msg);
+      const src = ['[SerializeField] Enemy enemyPrefab;', '', 'void Spawn()', '{',
+        mode === 'prefab' ? '    Instantiate(enemyPrefab, spawnPoint.position, Quaternion.identity);' : '    Enemy e = Instantiate(enemyPrefab, spawnPoint.position, Quaternion.identity);',
+        mode === 'prefab' ? '    enemyPrefab.health = 50;   ' + L.c1 : '    e.health = 50;   ' + L.c2, '}'];
+      cb(src.join('\n'), { 5: mode === 'prefab' ? 'bad' : 'ok' });
+    });
+    // Tarjeta de objeto con nombre y una segunda línea.
+    function node(ctx, r, fill, stroke, title, sub, c, subColor) {
+      card(ctx, c, r[0], r[1], r[2], r[3], '', { fill, stroke, lw: 2 });
+      text(ctx, fit(ctx, title, r[2] - 10), r[0] + r[2] / 2, r[1] + 18, c.text, { align: 'center' });
+      text(ctx, fit(ctx, sub, r[2] - 10, true), r[0] + r[2] / 2, r[1] + 40, subColor, { align: 'center', mono: true });
+    }
+    return () => { stop(); stage.destroy(); };
+  }
+
+  /* ---------------------------------------------------------
+     12. Destroy(this) vs Destroy(gameObject)
+     --------------------------------------------------------- */
+
+  function mountDestroyTarget(host, lang) {
+    const L = {
+      es: { die: 'Die()', reset: 'Reiniciar', inspector: 'Inspector: Enemy', sceneT: 'Escena', player: 'jugador', child: 'HealthBar (hijo)', blocked: '¡bloqueado!', passed: '✓ pasa',
+        hint: 'Pulsa <b>Die()</b> y mira qué componentes desaparecen.',
+        thisMsg: '<code>Destroy(this)</code> quita solo el componente <code>Enemy</code>: deja de moverse y de atacar, pero el <code>MeshRenderer</code> y el <code>BoxCollider</code> siguen ahí.',
+        goMsg: '<code>Destroy(gameObject)</code> elimina el objeto con todos sus componentes y sus hijos (al final del frame).',
+        delayMsg: '<code>Destroy(gameObject, 2f)</code> espera 2 segundos (por ejemplo, la animación de muerte) y después elimina el objeto entero.',
+        waiting: (s) => 'Se destruirá en ' + s + ' s…' },
+      en: { die: 'Die()', reset: 'Reset', inspector: 'Inspector: Enemy', sceneT: 'Scene', player: 'player', child: 'HealthBar (child)', blocked: 'blocked!', passed: '✓ passes',
+        hint: 'Press <b>Die()</b> and watch which components disappear.',
+        thisMsg: '<code>Destroy(this)</code> only removes the <code>Enemy</code> component: it stops moving and attacking, but the <code>MeshRenderer</code> and the <code>BoxCollider</code> are still there.',
+        goMsg: '<code>Destroy(gameObject)</code> removes the object with all its components and children (at the end of the frame).',
+        delayMsg: '<code>Destroy(gameObject, 2f)</code> waits 2 seconds (for example, for the death animation) and then removes the whole object.',
+        waiting: (s) => 'It will be destroyed in ' + s + ' s…' }
+    }[lang];
+    const COMPS = ['Transform', 'MeshRenderer', 'BoxCollider', 'Enemy (script)'];
+    let mode = 'this', t, deadT, gone, scriptGone, ex, px;
+    function reset() { t = 0; deadT = -1; gone = false; scriptGone = false; ex = 0; px = null; }
+    reset();
+    const ctl = controls(host);
+    seg(ctl, [{ v: 'this', l: 'Destroy(this)' }, { v: 'go', l: 'Destroy(gameObject)' }, { v: 'delay', l: 'Destroy(gameObject, 2f)' }], mode, (v) => { mode = v; reset(); });
+    const ctl2 = controls(host);
+    button(ctl2, L.die, () => { if (deadT < 0) deadT = 0; }, true);
+    button(ctl2, L.reset, reset);
+    const stage = makeCanvas(host, (w) => (w < 560 ? 330 : 210));
+    const out = readout(host);
+    const cb = codeBlock(host);
+
+    const stop = loop((dt) => {
+      t += dt;
+      if (deadT >= 0) {
+        deadT += dt;
+        if (deadT > 0.15) { if (mode === 'this') scriptGone = true; if (mode === 'go') gone = true; }
+        if (mode === 'delay' && deadT > 2.15) gone = true;
+      }
+      if (deadT < 0) ex = Math.sin(t * 1.6);
+      const c = colors();
+      const { ctx, w, h } = stage;
+      ctx.clearRect(0, 0, w, h);
+      const narrow = w < 560;
+      const S = narrow ? [10, 10, w - 20, 150] : [10, 10, w * 0.6 - 15, h - 20];
+      const I = narrow ? [10, 170, w - 20, h - 180] : [w * 0.6 + 5, 10, w * 0.4 - 15, h - 20];
+      card(ctx, c, ...S, L.sceneT, { fill: c.bg, stroke: c.border });
+      card(ctx, c, ...I, L.inspector, {});
+      // Suelo
+      const gy = S[1] + S[3] - 24;
+      ctx.strokeStyle = c.border; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(S[0] + 8, gy); ctx.lineTo(S[0] + S[2] - 8, gy); ctx.stroke();
+      // Enemigo
+      const cx = S[0] + S[2] * 0.45, range = S[2] * 0.12;
+      const exPos = cx + ex * range;
+      const sz = 34;
+      if (!gone) {
+        let alpha = 1, tilt = 0;
+        if (mode === 'delay' && deadT >= 0) { const k = clamp(deadT / 2, 0, 1); tilt = k * 1.2; alpha = 1 - k * 0.6; }
+        ctx.save(); ctx.globalAlpha = alpha; ctx.translate(exPos, gy); ctx.rotate(tilt);
+        ctx.fillStyle = scriptGone ? c.muted : c.bad; roundRect(ctx, -sz / 2, -sz, sz, sz, 6); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-7, -sz + 12, 4, 0, Math.PI * 2); ctx.arc(7, -sz + 12, 4, 0, Math.PI * 2); ctx.fill();
+        // Hijo: barra de vida
+        ctx.fillStyle = c.border; roundRect(ctx, -sz / 2, -sz - 12, sz, 6, 3); ctx.fill();
+        ctx.fillStyle = deadT >= 0 ? c.bad : c.ok; roundRect(ctx, -sz / 2, -sz - 12, deadT >= 0 ? 2 : sz, 6, 3); ctx.fill();
+        // Collider
+        ctx.strokeStyle = c.ok; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.5; ctx.strokeRect(-sz / 2 - 3, -sz - 3, sz + 6, sz + 6); ctx.setLineDash([]);
+        ctx.restore();
+      }
+      // Jugador: tras Die(), camina hacia la salida de la izquierda
+      if (deadT >= 0) {
+        if (px === null) px = S[0] + S[2] - 24;
+        const wall = !gone ? exPos + sz / 2 + 18 : -Infinity;
+        px = Math.max(Math.max(wall, S[0] + 20), px - dt * 70);
+        circle(ctx, px, gy - 12, 12, c.accent);
+        text(ctx, L.player, px, gy + 12, c.muted, { align: 'center' });
+        if (!gone && px <= wall + 0.5) text(ctx, L.blocked, px + 16, gy - 12, c.bad);
+        if (gone && px <= S[0] + 21) text(ctx, L.passed, px + 16, gy - 36, c.ok);
+      }
+      // Inspector
+      const rows = COMPS.map((n, i) => ({ n, removed: gone || (i === 3 && scriptGone) })).concat([{ n: '└ ' + L.child, removed: gone }]);
+      const rh = Math.min(22, (I[3] - 30) / rows.length);
+      rows.forEach((r, i) => {
+        const y = I[1] + 32 + i * rh;
+        ctx.globalAlpha = r.removed ? 0.4 : 1;
+        text(ctx, fit(ctx, r.n, I[2] - 24, true), I[0] + 12, y, r.removed ? c.bad : c.text, { mono: true });
+        if (r.removed) { const wd = Math.min(tw(ctx, r.n, true), I[2] - 24); ctx.strokeStyle = c.bad; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(I[0] + 10, y); ctx.lineTo(I[0] + 14 + wd, y); ctx.stroke(); }
+        ctx.globalAlpha = 1;
+      });
+
+      let msg = L.hint;
+      if (deadT >= 0) {
+        if (mode === 'this') msg = vBad(L.thisMsg);
+        else if (mode === 'go') msg = vOk(L.goMsg);
+        else msg = vOk(L.delayMsg) + (!gone ? '<p>' + L.waiting(Math.max(0, 2.15 - deadT).toFixed(1)) + '</p>' : '');
+      }
+      out(msg);
+      const call = mode === 'this' ? 'Destroy(this);' : mode === 'go' ? 'Destroy(gameObject);' : 'Destroy(gameObject, 2f);';
+      cb(['void Die()', '{', '    PlayDeathEffect();', '    ' + call, '}'].join('\n'), { 3: mode === 'this' ? 'bad' : 'ok' });
+    });
+    return () => { stop(); stage.destroy(); };
+  }
+
+  /* ---------------------------------------------------------
+     13. CalculatePath y NavMeshPathStatus: ¿se puede llegar?
+     --------------------------------------------------------- */
+
+  function mountPathStatus(host, lang) {
+    const L = {
+      es: { bridge: 'Hay un puente', tap: 'Toca el mapa para elegir el destino (prueba la otra orilla y el agua).',
+        complete: 'Hay ruta completa hasta el destino.',
+        partialSet: '<code>SetDestination</code> devuelve <b>true</b> aunque la ruta sea <b>parcial</b>: el agente camina hasta el punto más cercano y se queda en la orilla.',
+        partialCheck: '<code>CalculatePath</code> calcula la ruta sin mover al agente: <code>PathPartial</code>, así que no lo envías.',
+        invalid: 'El destino no está sobre la NavMesh (agua): no hay ruta.',
+        setInvalid: '<code>SetDestination</code> devuelve <b>false</b>: el destino no está sobre la NavMesh.',
+        sent: 'Ruta completa: lo envías con <code>agent.SetPath(path)</code>.',
+        c1: '// true también con una ruta parcial', c2: '// No se puede llegar' },
+      en: { bridge: 'There is a bridge', tap: 'Tap the map to pick the target (try the other bank and the water).',
+        complete: 'There is a complete path to the target.',
+        partialSet: '<code>SetDestination</code> returns <b>true</b> even if the path is <b>partial</b>: the agent walks to the closest point and stays on the bank.',
+        partialCheck: '<code>CalculatePath</code> calculates the path without moving the agent: <code>PathPartial</code>, so you do not send it.',
+        invalid: 'The target is not on the NavMesh (water): there is no path.',
+        setInvalid: '<code>SetDestination</code> returns <b>false</b>: the target is not on the NavMesh.',
+        sent: 'Complete path: you send it with <code>agent.SetPath(path)</code>.',
+        c1: '// true even with a partial path', c2: '// Cannot get there' }
+    }[lang];
+    const COLS = 14, ROWS = 8;
+    const MAP = [
+      '......~~......',
+      '.##...~~...#..',
+      '.#....~~...#..',
+      '......~~......',
+      '......~~......',
+      '..##..~~..##..',
+      '......~~......',
+      '......~~......'
+    ];
+    const isBridge = (x, y) => (y === 3 || y === 4) && (x === 6 || x === 7);
+    let mode = 'set', bridge = false, agent = { x: 1, y: 4 }, target = { x: 11, y: 6 }, path = null, status = 'complete', moving = false, d = 0, moved = false;
+    const walk = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS && (MAP[y][x] === '.' || (bridge && isBridge(x, y)));
+    function compute() {
+      const s = { x: Math.round(agent.x), y: Math.round(agent.y) };
+      d = 0; moving = false; moved = false;
+      if (!walk(target.x, target.y)) { status = 'invalid'; path = null; return; }
+      const full = gridPath(COLS, ROWS, walk, s, target);
+      if (full) { status = 'complete'; path = full; }
+      else {
+        // Ruta parcial: hasta la celda alcanzable más cercana al destino
+        const seen = new Set([s.y * COLS + s.x]), q = [s];
+        let best = s, bd = Infinity;
+        while (q.length) {
+          const p = q.shift();
+          const dd = Math.hypot(p.x - target.x, p.y - target.y);
+          if (dd < bd) { bd = dd; best = p; }
+          [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => {
+            const n = { x: p.x + dx, y: p.y + dy }, k = n.y * COLS + n.x;
+            if (walk(n.x, n.y) && !seen.has(k)) { seen.add(k); q.push(n); }
+          });
+        }
+        status = 'partial'; path = gridPath(COLS, ROWS, walk, s, best) || [s];
+      }
+      moving = mode === 'set' || status === 'complete';
+    }
+    const ctl = controls(host);
+    seg(ctl, [{ v: 'set', l: 'agent.SetDestination(target)' }, { v: 'check', l: 'NavMesh.CalculatePath + status' }], mode, (v) => { mode = v; agent = { x: 1, y: 4 }; compute(); });
+    toggle(ctl, L.bridge, bridge, (v) => { bridge = v; agent = { x: 1, y: 4 }; compute(); });
+    let geo = null;
+    const stage = makeCanvas(host, (w) => Math.round(Math.min(w, 640) * ROWS / COLS) + 8, (x, y) => {
+      if (!geo) return;
+      const cx = Math.floor((x - geo.ox) / geo.cell), cy = Math.floor((y - geo.oy) / geo.cell);
+      if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return;
+      target = { x: cx, y: cy }; compute();
+    });
+    const out = readout(host);
+    const cb = codeBlock(host);
+    compute();
+
+    const stop = loop((dt) => {
+      if (moving && path) {
+        d += dt * 3.2;
+        const p = along(path, d);
+        agent = { x: p.x, y: p.y };
+        if (p.done) { moving = false; moved = true; }
+      }
+      const c = colors();
+      const { ctx, w, h } = stage;
+      ctx.clearRect(0, 0, w, h);
+      geo = gridGeo(w, h, COLS, ROWS);
+      const { cell, ox, oy } = geo;
+      const CX = (x) => ox + x * cell + cell / 2, CY = (y) => oy + y * cell + cell / 2;
+      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+        const ch = MAP[y][x];
+        ctx.fillStyle = ch === '#' ? c.border : ch === '~' ? (bridge && isBridge(x, y) ? 'rgba(180,130,70,.75)' : WATER(0.45)) : 'rgba(59,130,246,.16)';
+        ctx.fillRect(ox + x * cell + 1, oy + y * cell + 1, cell - 2, cell - 2);
+      }
+      // Ruta
+      if (path && path.length > 1) {
+        ctx.strokeStyle = status === 'complete' ? c.ok : c.warn; ctx.lineWidth = 3;
+        if (mode === 'check' && status !== 'complete') ctx.setLineDash([6, 5]);
+        ctx.beginPath(); path.forEach((p, i) => (i ? ctx.lineTo(CX(p.x), CY(p.y)) : ctx.moveTo(CX(p.x), CY(p.y)))); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (status === 'partial' && path) {
+        const e = path[path.length - 1];
+        ctx.strokeStyle = c.bad; ctx.lineWidth = 2; ctx.setLineDash([3, 4]);
+        ctx.beginPath(); ctx.moveTo(CX(e.x), CY(e.y)); ctx.lineTo(CX(target.x), CY(target.y)); ctx.stroke(); ctx.setLineDash([]);
+      }
+      // Destino
+      const tc = status === 'complete' ? c.ok : status === 'partial' ? c.warn : c.bad;
+      ring(ctx, CX(target.x), CY(target.y), cell * 0.36, tc, 3);
+      text(ctx, status === 'invalid' ? '✗' : '⚑', CX(target.x), CY(target.y), tc, { align: 'center' });
+      agentDot(ctx, CX(agent.x), CY(agent.y), cell * 0.32, c.accent);
+      // Estado
+      const label = status === 'complete' ? 'PathComplete' : status === 'partial' ? 'PathPartial' : 'PathInvalid';
+      ctx.font = K.MONO;
+      const lw2 = ctx.measureText(label).width + 16;
+      box(ctx, w - lw2 - 6, 6, lw2, 22, label, tc, '#fff', { mono: true, r: 6 });
+
+      let msg = L.tap + '<p>';
+      if (status === 'complete') msg += vOk(mode === 'check' ? L.sent : L.complete);
+      else if (status === 'invalid') msg += vBad(mode === 'set' ? L.setInvalid : L.invalid);
+      else msg += mode === 'set' ? vBad(L.partialSet) : vOk(L.partialCheck);
+      out(msg + '</p>');
+      const src = mode === 'set'
+        ? ['bool ok = agent.SetDestination(target);   ' + L.c1]
+        : ['var path = new NavMeshPath();', 'NavMesh.CalculatePath(agent.transform.position, target, NavMesh.AllAreas, path);', '',
+          'if (path.status == NavMeshPathStatus.PathComplete)', '    agent.SetPath(path);', 'else', '    ShowMessage("…");   ' + L.c2];
+      cb(src.join('\n'), mode === 'set' ? { 0: status === 'partial' ? 'bad' : 'hl' } : { 3: 'hl', 4: status === 'complete' ? 'ok' : undefined, 6: status !== 'complete' ? 'ok' : undefined });
+    });
+    return () => { stop(); stage.destroy(); };
+  }
+
+  /* ---------------------------------------------------------
+     14. Object pooling: reiniciar el estado en OnEnable
+     --------------------------------------------------------- */
+
+  function mountPoolReset(host, lang) {
+    const L = {
+      es: { get: 'pool.Get()', hit: 'Golpear (−50)', reset: 'Reiniciar', pool: 'Pool (inactivos)', scene: 'Escena (activos)', full: 'Ya hay 3 enemigos en la escena.', none: 'No hay enemigos en la escena: pulsa pool.Get().',
+        log: 'Registro', created: (id) => '#' + id + ' nuevo: Awake → OnEnable → Start → health = 100',
+        reusedStart: (id, hp) => '#' + id + ' reutilizado: OnEnable (Start no se vuelve a ejecutar) → health = ' + hp,
+        reusedEnable: (id) => '#' + id + ' reutilizado: OnEnable → health = 100',
+        hitL: (id, hp) => '#' + id + ' TakeDamage(50) → health = ' + hp,
+        released: (id) => '#' + id + ' health ≤ 0 → pool.Release → OnDisable',
+        start: '<code>Start</code> solo se ejecuta una vez en la vida del objeto: el enemigo reutilizado vuelve con la vida que tenía al morir.',
+        enable: '<code>OnEnable</code> se ejecuta cada vez que el objeto sale del pool: vuelve como nuevo.',
+        c1: '// solo la primera vez', c2: '// cada vez que sale del pool' },
+      en: { get: 'pool.Get()', hit: 'Hit (−50)', reset: 'Reset', pool: 'Pool (inactive)', scene: 'Scene (active)', full: 'There are already 3 enemies in the scene.', none: 'No enemies in the scene: press pool.Get().',
+        log: 'Log', created: (id) => '#' + id + ' new: Awake → OnEnable → Start → health = 100',
+        reusedStart: (id, hp) => '#' + id + ' reused: OnEnable (Start does not run again) → health = ' + hp,
+        reusedEnable: (id) => '#' + id + ' reused: OnEnable → health = 100',
+        hitL: (id, hp) => '#' + id + ' TakeDamage(50) → health = ' + hp,
+        released: (id) => '#' + id + ' health ≤ 0 → pool.Release → OnDisable',
+        start: '<code>Start</code> only runs once in the object\'s lifetime: the reused enemy comes back with the health it had when it died.',
+        enable: '<code>OnEnable</code> runs every time the object leaves the pool: it comes back as new.',
+        c1: '// only the first time', c2: '// every time it leaves the pool' }
+    }[lang];
+    let mode = 'start', objs, nextId, log, hl;
+    function reset() { objs = []; nextId = 1; log = []; hl = -1; }
+    reset();
+    const push = (s) => { log.push(s); if (log.length > 4) log.shift(); };
+    function get() {
+      const active = objs.filter((o) => o.active).length;
+      if (active >= 3) { push(L.full); return; }
+      const o = objs.find((x) => !x.active);
+      if (o) {
+        o.active = true; o.order = nextOrder();
+        if (mode === 'enable') { o.hp = 100; push(L.reusedEnable(o.id)); } else push(L.reusedStart(o.id, o.hp));
+        o.flash = 0.6; hl = mode === 'enable' ? 0 : 1;
+      } else {
+        const n = { id: nextId++, hp: 100, active: true, x: null, y: null, flash: 0.6, order: nextOrder() };
+        objs.push(n); push(L.created(n.id)); hl = 0;
+      }
+    }
+    let ord = 0;
+    const nextOrder = () => ++ord;
+    function hit() {
+      const act = objs.filter((o) => o.active).sort((a, b) => a.order - b.order);
+      if (!act.length) { push(L.none); return; }
+      const o = act[0];
+      o.hp -= 50; o.flash = 0.4; push(L.hitL(o.id, o.hp)); hl = 2;
+      if (o.hp <= 0) { o.active = false; push(L.released(o.id)); }
+    }
+    const ctl = controls(host);
+    seg(ctl, [{ v: 'start', l: 'void Start() => health = maxHealth;' }, { v: 'enable', l: 'void OnEnable() => health = maxHealth;' }], mode, (v) => { mode = v; reset(); });
+    const ctl2 = controls(host);
+    button(ctl2, L.get, get, true);
+    button(ctl2, L.hit, hit);
+    button(ctl2, L.reset, reset);
+    const stage = makeCanvas(host, (w) => (w < 560 ? 290 : 190));
+    const out = readout(host);
+    const cb = codeBlock(host);
+
+    const stop = loop((dt) => {
+      const c = colors();
+      const { ctx, w, h } = stage;
+      ctx.clearRect(0, 0, w, h);
+      const narrow = w < 560;
+      const P = narrow ? [10, 10, w - 20, 110] : [10, 10, w * 0.38 - 15, h - 20];
+      const S = narrow ? [10, 130, w - 20, h - 140] : [w * 0.38 + 5, 10, w * 0.62 - 15, h - 20];
+      card(ctx, c, ...P, L.pool, {});
+      card(ctx, c, ...S, L.scene, { fill: c.bg, stroke: c.border });
+      const ow = Math.min(100, (S[2] - 20 - 16) / 3), oh = 56;
+      const inPool = objs.filter((o) => !o.active), inScene = objs.filter((o) => o.active).sort((a, b) => a.order - b.order);
+      const slot = (o) => {
+        if (o.active) { const i = inScene.indexOf(o); return [S[0] + 10 + i * (ow + 8), S[1] + (S[3] - oh) / 2 + 8]; }
+        const i = inPool.indexOf(o);
+        return [P[0] + 10 + i * (Math.min(ow, (P[2] - 20) / 3) * 0.75 + 6), P[1] + (P[3] - oh) / 2 + 8];
+      };
+      objs.forEach((o) => {
+        const [tx, ty] = slot(o);
+        if (o.x === null) { o.x = P[0] + P[2] / 2 - ow / 2; o.y = P[1] + P[3]; }
+        o.x = lerp(o.x, tx, Math.min(1, dt * 8)); o.y = lerp(o.y, ty, Math.min(1, dt * 8));
+        o.flash = Math.max(0, o.flash - dt);
+        const sw = o.active ? ow : Math.min(ow, (P[2] - 20) / 3) * 0.75;
+        ctx.globalAlpha = o.active ? 1 : 0.55;
+        card(ctx, c, o.x, o.y, sw, oh, '', { fill: c.soft, stroke: o.flash > 0 ? (o.hp > 0 ? c.ok : c.bad) : c.border, lw: 2 });
+        text(ctx, fit(ctx, '👾 #' + o.id, sw - 8), o.x + sw / 2, o.y + 16, c.text, { align: 'center' });
+        const bw = sw - 16, k = clamp(o.hp / 100, 0, 1);
+        ctx.fillStyle = c.border; roundRect(ctx, o.x + 8, o.y + 30, bw, 6, 3); ctx.fill();
+        if (k > 0) { ctx.fillStyle = k > 0.5 ? c.ok : c.warn; roundRect(ctx, o.x + 8, o.y + 30, bw * k, 6, 3); ctx.fill(); }
+        text(ctx, fit(ctx, String(o.hp), sw - 8, true), o.x + sw / 2, o.y + 46, o.hp > 0 ? c.muted : c.bad, { align: 'center', mono: true });
+        ctx.globalAlpha = 1;
+      });
+
+      const reusedBad = mode === 'start' && objs.some((o) => o.active && o.hp <= 0);
+      let msg = mode === 'start' ? (reusedBad ? vBad(L.start) : L.start) : vOk(L.enable);
+      if (log.length) msg += '<p class="small"><b>' + L.log + ':</b><br>' + log.map((s) => code(s)).join('<br>') + '</p>';
+      out(msg);
+      const src = ['public int maxHealth = 100;', 'int health;', '',
+        mode === 'start' ? 'void Start() => health = maxHealth;      ' + L.c1 : 'void OnEnable() => health = maxHealth;   ' + L.c2, '',
+        'public void TakeDamage(int dmg)', '{', '    health -= dmg;', '    if (health <= 0) pool.Release(this);', '}'];
+      const m = { 3: mode === 'start' ? 'bad' : 'ok' };
+      if (hl === 2) { m[7] = 'hl'; m[8] = 'hl'; }
+      cb(src.join('\n'), m);
+    });
+    return () => { stop(); stage.destroy(); };
+  }
+
+  /* ---------------------------------------------------------
      Catálogo
      --------------------------------------------------------- */
 
@@ -1741,6 +2336,81 @@
           title: 'AudioMixer: snapshots and TransitionTo',
           summary: 'A snapshot stores the state of every AudioMixer parameter, including group effects (such as a Lowpass). `underwaterSnapshot.TransitionTo(0.5f)` interpolates from the current state over that time, without touching any source. Dive in, change the transition time and compare with changing every AudioSource by hand.',
           points: ['Two snapshots (Normal and Underwater) in the same AudioMixer.', '`snapshot.TransitionTo(seconds)` interpolates gradually.', 'Sources are routed to a mixer group: you change the mixer, not each source.', 'Looping over every `AudioSource` is abrupt, costly and misses new sources.']
+        }
+      }
+    },
+    {
+      id: 'audio-load-type', questions: ['scn-21'], domain: 'scene', icon: '💿', mount: mountLoadType,
+      text: {
+        es: {
+          title: 'Load Type de un AudioClip: memoria, CPU y disco',
+          summary: 'El **Load Type** decide cómo vive el clip en memoria y cuánto cuesta reproducirlo. **Decompress On Load** lo guarda descomprimido (mucha memoria, nada de CPU), **Compressed In Memory** lo decodifica al sonar y **Streaming** lo lee del disco mientras suena. Compara una pista de música larga con un disparo que suena 20 veces por segundo.',
+          points: ['Sonidos cortos y frecuentes: **Decompress On Load** (PCM en memoria, sin coste de CPU al sonar).', 'Música y ambientes largos: **Streaming** (casi sin memoria; CPU y disco mientras suena).', '**Compressed In Memory**: término medio para clips medianos; decodifica cada vez que suena.', 'Streaming tiene un coste fijo de unos 200 KB por clip: no compensa para clips pequeños.']
+        },
+        en: {
+          title: 'AudioClip Load Type: memory, CPU and disk',
+          summary: 'The **Load Type** decides how the clip lives in memory and how much it costs to play. **Decompress On Load** keeps it uncompressed (lots of memory, no CPU), **Compressed In Memory** decodes it while it plays and **Streaming** reads it from disk while it plays. Compare a long music track with a gunshot that plays 20 times per second.',
+          points: ['Short, frequent sounds: **Decompress On Load** (PCM in memory, no CPU cost while playing).', 'Long music and ambience: **Streaming** (almost no memory; CPU and disk while playing).', '**Compressed In Memory**: the middle ground for medium clips; it decodes every time it plays.', 'Streaming has a fixed overhead of about 200 KB per clip: not worth it for small clips.']
+        }
+      }
+    },
+    {
+      id: 'instantiate-copia', questions: ['scn-22'], domain: 'scene', icon: '🧪', mount: mountClone,
+      text: {
+        es: {
+          title: 'Instantiate devuelve la copia: no modifiques el prefab',
+          summary: '`Instantiate` crea una **copia** y la devuelve, mientras que la variable del prefab sigue apuntando al **asset**. Si modificas el prefab, el cambio afecta a las copias que crees después y, en el Editor, se queda en el asset. Crea enemigos con las dos versiones y luego sal del Play Mode.',
+          points: ['Guarda lo que devuelve: `Enemy e = Instantiate(enemyPrefab, pos, rot);` y cambia `e`.', 'Si declaras el prefab como `Enemy` (no como `GameObject`), `Instantiate` devuelve ese componente de la copia: no hace falta `GetComponent`.', 'Cambiar el prefab afecta a las copias que crees **después**, no a las que ya existen.', 'En el Editor, los cambios en un asset durante el Play Mode no se deshacen al salir.']
+        },
+        en: {
+          title: 'Instantiate returns the copy: do not change the prefab',
+          summary: '`Instantiate` creates a **copy** and returns it, while the prefab variable still points to the **asset**. If you change the prefab, the change affects the copies you create afterwards and, in the Editor, stays in the asset. Spawn enemies with both versions, then exit Play Mode.',
+          points: ['Keep what it returns: `Enemy e = Instantiate(enemyPrefab, pos, rot);` and change `e`.', 'If you declare the prefab as `Enemy` (not as `GameObject`), `Instantiate` returns that component of the copy: no `GetComponent` needed.', 'Changing the prefab affects the copies you create **afterwards**, not the ones that already exist.', 'In the Editor, changes to an asset during Play Mode are not undone when you exit.']
+        }
+      }
+    },
+    {
+      id: 'destroy-objetivo', questions: ['scn-23'], domain: 'scene', icon: '🧹', mount: mountDestroyTarget,
+      text: {
+        es: {
+          title: 'Destroy(this) vs Destroy(gameObject)',
+          summary: '`Destroy` elimina exactamente el `Object` que le pasas. Dentro de un MonoBehaviour, `this` es el **componente**, no el GameObject. Haz morir al enemigo de las tres formas y mira qué queda en la escena y en el Inspector.',
+          points: ['`Destroy(this)`: quita solo ese componente; el Renderer y el Collider siguen ahí.', '`Destroy(gameObject)`: elimina el objeto con todos sus componentes y sus hijos.', '`Destroy(gameObject, 2f)`: lo mismo, pero 2 segundos después (por ejemplo, tras la animación de muerte).', 'La destrucción se aplica al final del frame. `DestroyImmediate` es para código de Editor.']
+        },
+        en: {
+          title: 'Destroy(this) vs Destroy(gameObject)',
+          summary: '`Destroy` removes exactly the `Object` you pass to it. Inside a MonoBehaviour, `this` is the **component**, not the GameObject. Kill the enemy in the three ways and see what is left in the scene and in the Inspector.',
+          points: ['`Destroy(this)`: removes only that component; the Renderer and the Collider are still there.', '`Destroy(gameObject)`: removes the object with all its components and children.', '`Destroy(gameObject, 2f)`: the same, but 2 seconds later (for example, after the death animation).', 'Destruction happens at the end of the frame. `DestroyImmediate` is for Editor code.']
+        }
+      }
+    },
+    {
+      id: 'path-status', questions: ['scn-24'], domain: 'scene', icon: '🏝️', mount: mountPathStatus,
+      text: {
+        es: {
+          title: 'CalculatePath y PathStatus: ¿se puede llegar?',
+          summary: 'Si el destino no es alcanzable, el agente no da error: sigue una ruta **parcial** hasta el punto más cercano. Para saberlo antes de enviarlo, calcula la ruta con `NavMesh.CalculatePath` y mira su `status`. Elige destinos en la otra orilla y en el agua, con y sin puente.',
+          points: ['`PathComplete`: llega al destino. `PathPartial`: se queda en el punto más cercano. `PathInvalid`: no hay ruta.', '`SetDestination` devuelve `true` también con una ruta parcial.', '`CalculatePath` no mueve al agente; si la ruta sirve, envíala con `agent.SetPath(path)`.', '`SamplePosition` solo dice que un punto está sobre la NavMesh, no que se pueda llegar a él.']
+        },
+        en: {
+          title: 'CalculatePath and PathStatus: can it get there?',
+          summary: 'If the target cannot be reached, the agent reports no error: it follows a **partial** path to the closest point. To know before sending it, calculate the path with `NavMesh.CalculatePath` and check its `status`. Pick targets on the other bank and in the water, with and without the bridge.',
+          points: ['`PathComplete`: it reaches the target. `PathPartial`: it stops at the closest point. `PathInvalid`: there is no path.', '`SetDestination` returns `true` even with a partial path.', '`CalculatePath` does not move the agent; if the path is good, send it with `agent.SetPath(path)`.', '`SamplePosition` only says a point is on the NavMesh, not that it can be reached.']
+        }
+      }
+    },
+    {
+      id: 'pool-reinicio', questions: ['scn-25'], domain: 'scene', icon: '🔄', mount: mountPoolReset,
+      text: {
+        es: {
+          title: 'Object pooling: reiniciar el estado en OnEnable',
+          summary: 'Un objeto del pool no se vuelve a crear: se desactiva y se vuelve a activar, y conserva todos sus valores. `Start` solo se ejecuta la primera vez, pero `OnEnable` se ejecuta cada vez que sale del pool. Saca enemigos, derrótalos y vuelve a sacarlos con las dos versiones.',
+          points: ['`Awake` y `Start`: una sola vez en la vida del objeto. `OnEnable`: cada vez que se activa.', 'Reinicia el estado en `OnEnable` o en `actionOnGet`: vida, temporizadores, velocidad…', 'Limpia también los efectos, como la estela de un `TrailRenderer` (`Clear()`).', '`pool.Clear()` o `Destroy` anulan la ventaja del pool.']
+        },
+        en: {
+          title: 'Object pooling: resetting state in OnEnable',
+          summary: 'A pooled object is not created again: it is disabled and enabled again, and it keeps all its values. `Start` only runs the first time, but `OnEnable` runs every time it leaves the pool. Get enemies, defeat them and get them again with both versions.',
+          points: ['`Awake` and `Start`: once in the object\'s lifetime. `OnEnable`: every time it is enabled.', 'Reset the state in `OnEnable` or in `actionOnGet`: health, timers, velocity…', 'Also clear effects, such as a `TrailRenderer` trail (`Clear()`).', '`pool.Clear()` or `Destroy` remove the benefit of the pool.']
         }
       }
     }

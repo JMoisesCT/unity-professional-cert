@@ -224,6 +224,61 @@ UCP.addTranslation('en', {
         '`GameObject.Find("GameManager")`'
       ],
       explanation: '`FindAnyObjectByType` returns any instance without guaranteeing order, so it is the fastest. `FindFirstObjectByType` guarantees the same instance `FindObjectOfType` used to return, but it is slower. Sorting every instance or searching by name is even worse. Ideally you still cache the reference instead of searching every frame.'
+    },
+    'scn-21': {
+      topic: 'Audio',
+      q: 'You are setting up audio import. Which **two** combinations of clip and **Load Type** are the most suitable? (Choose 2)',
+      options: [
+        '4-minute background music: **Streaming**.',
+        'Short gunshot that plays many times per second: **Decompress On Load**.',
+        '4-minute background music: **Decompress On Load**, so playing it costs no CPU.',
+        'Short gunshot that plays many times per second: **Streaming**, to save memory.'
+      ],
+      explanation: '**Decompress On Load** decompresses the clip when it is loaded: it takes a lot of memory (uncompressed PCM), but playing it costs no CPU, so it is ideal for short, frequent sounds. For a long track, though, that means tens of MB. **Streaming** reads and decodes the clip from disk while it plays: it uses almost no memory, but every clip has a fixed overhead (about 200 KB) and costs CPU and disk while playing, so it suits long music and ambience, not a 50 KB gunshot. **Compressed In Memory** is the middle ground: it keeps the clip compressed and decodes it when it plays.'
+    },
+    'scn-22': {
+      topic: 'Instantiation',
+      q: 'What does this code do?',
+      options: [
+        'It changes the **prefab**, not the enemy it created: the first enemy spawns with the original health and later ones with 50. You must change the instance that `Instantiate` returns.',
+        'It works: `Instantiate` returns the same object as `enemyPrefab`, so the new enemy has 50 health.',
+        'It does not compile: `Instantiate` only accepts a `GameObject`, not a component such as `Enemy`.',
+        'It throws a `MissingReferenceException`, because a prefab cannot be changed from code.'
+      ],
+      explanation: '`Instantiate` creates a **copy** and returns it, but `enemyPrefab` still points to the original asset. Changing the prefab affects the copies you create **afterwards**, and in the Editor the change stays in the asset after you exit Play Mode. The correct code is `Enemy e = Instantiate(enemyPrefab, ...); e.health = 50;`. If you declare the prefab with the component type, `Instantiate` returns that component of the copy directly, with no `GetComponent`.'
+    },
+    'scn-23': {
+      topic: 'Object lifecycle',
+      q: 'When the enemy dies, it stops moving and attacking, but it is still visible in the scene and its collider blocks the way. What is wrong?',
+      options: [
+        '`Destroy(this)` only destroys the `Enemy` component; to remove the whole object, use `Destroy(gameObject)`.',
+        '`Destroy` takes a frame to apply; you must use `DestroyImmediate(this)`.',
+        'Before `Destroy`, you must disable the `Collider` and the `Renderer` so the object can be destroyed.',
+        '`Destroy` is missing its second parameter, the delay: `Destroy(this, 0f)`.'
+      ],
+      explanation: '`Destroy` removes the `Object` you pass to it. With `this` it removes the component (that is why it stops moving and attacking) and leaves the GameObject with its Renderer and Collider. `Destroy(gameObject)` removes the object with all its components and children, and `Destroy(gameObject, 2f)` delays it, for example until the death animation ends. `DestroyImmediate` is not recommended outside Editor code.'
+    },
+    'scn-24': {
+      topic: 'Navigation',
+      q: 'Before sending a villager to build, you want to check that they **can reach** the chosen spot, which might be on an unconnected island. What do you do?',
+      options: [
+        'Calculate the path with `NavMesh.CalculatePath(origin, target, NavMesh.AllAreas, path)` and check that `path.status == NavMeshPathStatus.PathComplete`.',
+        'Call `agent.SetDestination(target)` and check that it returns `true`.',
+        'Check that `NavMesh.SamplePosition` finds a NavMesh point near the target.',
+        'Check that `agent.remainingDistance` is not `Mathf.Infinity` right after calling `SetDestination`.'
+      ],
+      explanation: 'If the target cannot be reached, the agent does not report an error: it calculates a **partial** path to the closest point and stops there. `CalculatePath` calculates the path without moving the agent, and its `status` says whether it arrives (`PathComplete`), stops halfway (`PathPartial`) or there is no path (`PathInvalid`). `SetDestination` also returns `true` with a partial path, `SamplePosition` only says the point is on the NavMesh (even on an island), and `remainingDistance` is not reliable while `pathPending` is `true`.'
+    },
+    'scn-25': {
+      topic: 'Object pooling',
+      q: 'Enemies come from a pool. The reused ones spawn with no health and die on the first hit, even though they should survive several. What is missing?',
+      options: [
+        'Resetting the health in `OnEnable` (or in `actionOnGet`), because `Start` only runs once in the object\'s lifetime.',
+        'Calling `pool.Clear()` before every `Get()` so the pool creates new enemies.',
+        'Using `Destroy(gameObject)` instead of `pool.Release(this)`, because a released object cannot be used again.',
+        'Making `health` public so Unity serializes it and restores its value when the object is enabled.'
+      ],
+      explanation: 'A pooled object is not created again: it is disabled, enabled again and keeps all its values. `Awake` and `Start` only run once in the object\'s lifetime, but `OnEnable` runs every time it is enabled. Reset the health, timers, velocity and effects such as the `TrailRenderer` (`Clear()`) there (or in `actionOnGet`). Clearing the pool or destroying the objects removes its benefit, and serialization does not restore values at runtime.'
     }
   }
 });
