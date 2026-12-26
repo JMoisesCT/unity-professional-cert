@@ -151,7 +151,8 @@
       const ord = order.map((o) => OBJ[o]).join(' → ');
       let msg = L.wait;
       if (readDone) msg = readIn === 'start' ? L.startMsg : fails ? L.bad : forced ? L.forced : L.luck;
-      out(L.order + ': <b>' + ord + '</b><p>' + msg + '</p>');
+      const full = (s) => L.order + ': <b>' + ord + '</b><p>' + s + '</p>';
+      out(full(msg), (readIn === 'start' ? [L.startMsg] : forced ? [L.forced] : [L.bad, L.luck]).map(full));
       const src = '[DefaultExecutionOrder(-100)]\npublic class GameManager : MonoBehaviour\n{\n    public static GameManager Instance { get; private set; }\n    void Awake() { Instance = this; }      // inicializa lo tuyo\n}\n\npublic class UIController : MonoBehaviour\n{\n    void Awake() { score = GameManager.Instance.Score; }\n    void Start() { score = GameManager.Instance.Score; } // usa lo de otros\n}';
       const marks = { 0: forced ? 'ok' : 'off' };
       marks[9] = readIn === 'awake' ? (readDone ? (fails ? 'bad' : 'hl') : 'hl') : 'off';
@@ -387,7 +388,7 @@
         if (res) { dot(ctx, X(0.8), yM, 9, col); tx(ctx, col === c.ok ? '✓' : '✗', X(0.8), yM, '#fff', { align: 'center' }); }
       }
       if (res) tx(ctx, L.r[o], w / 2, 162, col, { align: 'center' }, w - 16);
-      out(res ? L.m[o] : '…');
+      out(res ? L.m[o] : '…', [L.m[o]]);
       const key = o === 'lock' ? 'yaml' : o;
       let lines = YAML[key];
       if (lang === 'en') lines = lines.map((s) => s.replace('guardada en binario', 'saved as binary').replace('¿Ana o Ben?', 'Ana or Ben?'));
@@ -398,7 +399,7 @@
         if (o === 'bin') marks[i] = i === 3 ? 'bad' : 'off';
         if (o === 'split' && s[0] === '#') marks[i] = 'hl';
       });
-      cb(res ? lines.join('\n') : lines.slice(0, 3).join('\n'), res ? marks : {});
+      cb(res ? lines.join('\n') : lines.map((s, i) => (i < 3 ? s : '')).join('\n'), res ? marks : {}); // mismas líneas antes y después: el bloque no cambia de alto
     });
     return () => { stop(); stage.destroy(); };
   }
@@ -815,7 +816,8 @@
         const ph = TX(clamp(tt, 0, SPAN));
         line(ctx, ph, ty - 8, ph, ty + 8, c.text, 2);
       }
-      out(L.edit + (tt > 0 && done ? '<p>' + L.m[opt] + (opt === 'null' ? ' (' + (flaky ? '0' : '1') + ' FixedUpdate)' : '') + '</p>' : ''));
+      const result = '<p>' + L.m[opt] + (opt === 'null' ? ' (' + (flaky ? '0' : '1') + ' FixedUpdate)' : '') + '</p>';
+      out(L.edit + (tt > 0 && done ? result : ''), [L.edit + result]);
       const yl = { test: '    // (sin yield: no pasa ningún frame)', null: '    yield return null;', fixed: '    yield return new WaitForFixedUpdate();', secs: '    yield return new WaitForSeconds(1f);' }[opt];
       let src = '// Edit Mode: sin Play Mode, instantáneo\n[Test]\npublic void Damage_ArmorReducesIt()\n{\n    Assert.AreEqual(7, Combat.CalculateDamage(10, 3));\n}\n\n// Play Mode: deja pasar frames con yield\n' +
         (opt === 'test' ? '[Test]\npublic void Ball_FallsWithGravity()' : '[UnityTest]\npublic IEnumerator Ball_FallsWithGravity()') +
@@ -930,7 +932,7 @@
       ctx.fillStyle = mode === 'single' ? c.bad : c.ok; roundRect(ctx, 12, y + 2, Math.max(4, (w - 24) * Math.min(elapsed, T) / Tmax), 10, 5); ctx.fill();
       const ox = 12 + (w - 24) * total(other, file) / Tmax; line(ctx, ox, y - 1, ox, y + 15, c.muted, 1.5, [3, 3]);
       const testsErr = state.tests && state.tests.err;
-      out(cyclic ? L.cyclic : testsErr ? L.tErr : mode === 'single' ? L.singleMsg : L.asmOk);
+      out(cyclic ? L.cyclic : testsErr ? L.tErr : mode === 'single' ? L.singleMsg : L.asmOk, mode === 'single' ? [L.singleMsg, L.tErr] : [L.asmOk]);
     });
     return () => { stop(); stage.destroy(); };
   }
@@ -1298,13 +1300,14 @@
       box(ctx, tx0 - 16, ty0 - 8, 32, 16, '', c.muted, '#fff', { r: 4 });
       const q = ease(p);
       dot(ctx, lerp(tx0, tx1, q), lerp(ty0 - 8, ty1, q), 5, c.warn);
+      const crateMsg = mode === 'iface' ? L.crI : L.crC;
       let msg = L.m[mode];
       if (last) {
         if (last.o.n === 'Wall') msg += '<p>' + L.wall + '</p>';
-        else if (last.o.n === 'Crate') msg += '<p>' + (mode === 'iface' ? L.crI : L.crC) + '</p>';
+        else if (last.o.n === 'Crate') msg += '<p>' + crateMsg + '</p>';
         else msg += '<p>→ ' + code(last.o.n + '.TakeDamage(10)') + '</p>';
       }
-      out(msg);
+      out(msg, (crate ? [L.wall, crateMsg] : [L.wall]).map((s) => L.m[mode] + '<p>' + s + '</p>'));
       const src = mode === 'iface'
         ? 'public interface IDamageable { void TakeDamage(int amount); }\n' + (crate ? 'public class Crate : MonoBehaviour, IDamageable { ... }\n' : '') +
           '\nvoid OnTriggerEnter(Collider other)\n{\n    if (other.TryGetComponent(out IDamageable target))\n        target.TakeDamage(10);\n}'

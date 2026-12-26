@@ -179,20 +179,22 @@
 
       // Veredicto
       const U = 40; // px por unidad
-      let html = '';
+      let html = '', most = '';
       const sfx = st.world === '2d' ? '2D' : '';
       if (!R.kind) html = '<b>' + L.nothing + '</b><p>' + md(R.why) + '</p>';
       else {
         const m = (R.kind === 'trigger' ? 'OnTriggerEnter' : 'OnCollisionEnter') + sfx;
         html = (R.fires ? '<b>' + L.fired + '</b> ' + cd(m + '()') : '<b>' + L.notCalled + '</b> ' + cd(m.replace('2D', '') + (st.names === '2d' ? '2D' : '') + '()')) +
           '<p>' + md(R.why) + '</p>' + (R.fires ? '' : '<p>⚠️ ' + md(st.world === '2d' ? L.miss2d : L.miss3d) + '</p>');
+        const where = (pt, pv) => '<p>' + cd('GetContact(0).point') + ' = <b>' + pt + '</b> (' + L.point + ') · ' + cd('collision.transform.position') + ' = <b>' + pv + '</b> (' + L.pivot + ')</p>';
+        if (R.kind === 'collision') most = html + where('(10.0, 10.0)', '(10.0, 10.0)');
         if (R.kind === 'collision' && s.contact) {
           const pt = '(' + fx((s.contact.x - pad) / U, 1) + ', ' + fx((ground - s.contact.y) / U, 1) + ')';
           const pv = '(' + fx((bcx - pad) / U, 1) + ', ' + fx((ground - bcy) / U, 1) + ')';
-          html += '<p>' + cd('GetContact(0).point') + ' = <b>' + pt + '</b> (' + L.point + ') · ' + cd('collision.transform.position') + ' = <b>' + pv + '</b> (' + L.pivot + ')</p>';
+          html += where(pt, pv);
         }
       }
-      out(html);
+      out(html, [most]);
       const two = st.names === '2d';
       const src = two
         ? '// ' + (es ? 'Script en A (física 2D)' : 'Script on A (2D physics)') + '\nvoid OnCollisionEnter2D(Collision2D collision)\n{\n    ContactPoint2D contact = collision.GetContact(0);\n    Vector2 p = contact.point;   // ' + (es ? 'punto de impacto' : 'impact point') + '\n    Vector2 n = contact.normal;\n}\nvoid OnTriggerEnter2D(Collider2D other) { }'
@@ -1028,7 +1030,7 @@
       yaw = 45; const r = Math.hypot(tgt.x, tgt.z) || 2; tgt = { x: Math.sin(Math.PI / 4) * r, z: Math.cos(Math.PI / 4) * r }; msg = 'euler'; msgT = 8;
     });
     let geo = { cx: 0, cy: 0, s: 50 };
-    const stage = makeCanvas(host, (w) => (w < 560 ? 410 : 290));
+    const stage = makeCanvas(host, (w) => (w < 560 ? Math.min(w - 16, 340) + 176 : 290));
     const setT = (x, y) => {
       const nx = (x - geo.cx) / geo.s, nz = (geo.cy - y) / geo.s;
       if (Math.hypot(nx, nz) < 0.3 || Math.abs(x - geo.cx) > geo.half || Math.abs(y - geo.cy) > geo.half) return;
@@ -1050,8 +1052,8 @@
       const c = colors();
       ctx.clearRect(0, 0, w, h);
       const narrow = w < 560;
-      const sw = narrow ? w - 16 : Math.min(h - 16, w * 0.55);
-      const sx = 8, sy = 8;
+      const sw = narrow ? Math.min(w - 16, 340) : Math.min(h - 16, w * 0.55);
+      const sx = narrow ? (w - sw) / 2 : 8, sy = 8;
       const cx = sx + sw / 2, cy = sy + sw / 2;
       geo = { cx, cy, s: sw / 7, half: sw / 2 };
       const S = geo.s;
@@ -1075,7 +1077,8 @@
       dot(ctx, cx, cy, 20, c.text);
       arrow(ctx, cx, cy, cx + right.x * 46, cy + right.y * 46, '#e5484d', 2.5);
       arrow(ctx, cx, cy, cx + fwd.x * S * 1.6, cy + fwd.y * S * 1.6, c.accent, 4);
-      text(ctx, 'Z+ forward', cx + fwd.x * (S * 1.6 + 14), cy + fwd.y * (S * 1.6 + 14), c.accent, { align: fwd.x > 0.3 ? 'left' : fwd.x < -0.3 ? 'right' : 'center' });
+      const fwX = cx + fwd.x * (S * 1.6 + 14);
+      text(ctx, 'Z+ forward', fwd.x > 0.3 ? Math.min(fwX, sx + sw - 72) : fwd.x < -0.3 ? Math.max(fwX, sx + 72) : fwX, cy + fwd.y * (S * 1.6 + 14), c.accent, { align: fwd.x > 0.3 ? 'left' : fwd.x < -0.3 ? 'right' : 'center' });
       text(ctx, 'X+', cx + right.x * 58, cy + right.y * 58, '#e5484d', { align: 'center' });
       dot(ctx, cx, cy, 6, c.bg);
       // Panel de componentes

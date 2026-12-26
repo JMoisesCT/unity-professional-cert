@@ -568,8 +568,9 @@
       // Jerarquía del frame seleccionado
       const hy = cy + ch + 10;
       text(ctx, L.name, 10, hy + 6, c.muted);
-      text(ctx, 'ms', w - 58, hy + 6, c.muted, { align: 'right' });
       text(ctx, L.calls, w - 8, hy + 6, c.muted, { align: 'right' });
+      const msX = w - 8 - Math.max(50, Math.ceil(ctx.measureText(L.calls).width) + 10);
+      text(ctx, 'ms', msX, hy + 6, c.muted, { align: 'right' });
       if (sel && target !== 'release') {
         const rs = rows(sel);
         const rh = Math.min(18, (h - hy - 20) / rs.length);
@@ -577,8 +578,8 @@
           const y = hy + 22 + i * rh;
           if (r.hl) { ctx.fillStyle = c.warnSoft; ctx.fillRect(6, y - rh / 2, w - 12, rh); }
           const nx = 10 + r.d * 10;
-          text(ctx, fit(ctx, r.n, w - 116 - nx, true), nx, y, r.hl ? c.text : c.muted, { mono: true });
-          text(ctx, F(r.ms, 2), w - 58, y, c.text, { align: 'right', mono: true });
+          text(ctx, fit(ctx, r.n, msX - 42 - nx, true), nx, y, r.hl ? c.text : c.muted, { mono: true });
+          text(ctx, F(r.ms, 2), msX, y, c.text, { align: 'right', mono: true });
           text(ctx, r.c > 1 ? String(r.c) : '1', w - 8, y, c.muted, { align: 'right', mono: true });
         });
       }
@@ -708,7 +709,7 @@
       text(ctx, L.managed, bx, my, c.muted);
       text(ctx, (step >= 2 && fix ? '0,9' : '1,2').replace(',', lang === 'es' ? ',' : '.') + ' MB', bx + bw, my, c.text, { align: 'right', mono: true });
       const cacheOn = !(fix && step >= 2);
-      const cw = Math.min(200, bw * 0.6);
+      const cw = Math.min(bw, Math.max(190, Math.min(200, bw * 0.6)));
       box(ctx, bx, my + 10, cw, 24, 'static List<Texture2D>', cacheOn ? (step === 4 ? c.bad : c.warnSoft) : c.soft, cacheOn && step === 4 ? '#fff' : (cacheOn ? c.text : c.muted), { mono: true, r: 5, stroke: c.border });
       if (cacheOn) {
         TEX.filter((t2) => t2.keep).forEach((t2) => {
@@ -740,8 +741,9 @@
       cb('public static class TextureCache\n{\n    public static readonly List<Texture2D> s_Cache =\n        new List<Texture2D>();\n}\n\n// Level1 → Menu\nTextureCache.s_Cache.Clear();\nResources.UnloadUnusedAssets();',
         fix ? { 7: 'ok', 8: 'ok' } : { 2: 'bad', 7: 'off', 8: 'off' });
       const kept = TEX.filter((t2) => t2.keep);
-      out('<b>' + (step + 1) + '/5 · ' + L.steps[step] + '</b><p>' +
-        (step < 4 ? md(L.r[step]) : fix ? md(L.ok) : md(L.leak.replace('{n}', kept.length).replace('{mb}', total(kept)))) + '</p>');
+      const msg = (s) => '<b>' + (s + 1) + '/5 · ' + L.steps[s] + '</b><p>' +
+        (s < 4 ? md(L.r[s]) : fix ? md(L.ok) : md(L.leak.replace('{n}', kept.length).replace('{mb}', total(kept)))) + '</p>';
+      out(msg(step), L.steps.map((_, s) => msg(s)));
     });
     return () => { stop(); stage.destroy(); };
   }
@@ -858,8 +860,9 @@
         text(ctx, fit(ctx, '↳ ' + L[ev.reason], lp[2] - 24), lp[0] + 12, y + 23, ev.reason === 'first' ? c.muted : ev.reason === 'mat' ? c.warn : c.bad);
       }
       const n = e.end - e.start + 1;
-      out('<b>' + L.ev + ' ' + (cur + 1) + '/' + evs.length + '</b>: ' + n + ' sprite' + (n > 1 ? 's' : '') + ' · ' + (e.tex === 'atlas' ? 'atlas' : SPRITE_KINDS[e.tex].n) + (e.mat === 'glow' ? ' · ' + L.glow : '') +
-        '<p>' + L.why + ' <b>' + L[e.reason] + '</b></p>');
+      const msg = (i, n2, e2) => '<b>' + L.ev + ' ' + (i + 1) + '/' + evs.length + '</b>: ' + n2 + ' sprite' + (n2 > 1 ? 's' : '') + ' · ' + (e2.tex === 'atlas' ? 'atlas' : SPRITE_KINDS[e2.tex].n) + (e2.mat === 'glow' ? ' · ' + L.glow : '') +
+        '<p>' + L.why + ' <b>' + L[e2.reason] + '</b></p>';
+      out(msg(cur, n, e), evs.map((x, i) => msg(i, x.end - x.start + 1, x)));
     });
     return () => { stop(); stage.destroy(); };
   }

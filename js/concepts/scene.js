@@ -1088,13 +1088,15 @@
         src('Vector3 p = RandomPointInLevel();\nif (Physics.Raycast(p + Vector3.up * 10f, Vector3.down, out RaycastHit hit))\n    Instantiate(enemy, hit.point, Quaternion.identity); // ' + (lang === 'es' ? '¿en la NavMesh?' : 'on the NavMesh?'), { 1: 'bad', 2: 'bad' });
       }
       const tr = tries[tries.length - 1];
+      const plus = (s2) => s2 + '<p>' + L.tap + '</p>';
+      const all = method === 'nav' ? [L.on, L.found('0.00'), L.miss] : [L.rayNone].concat(Object.keys(nm).filter((k) => k !== 'o').map((k) => L.ray(nm[k], k === '.')));
       let msg = L.tap;
       if (tr && t - tr.t0 >= 0.4) {
         if (method === 'nav') msg = tr.hit ? (tr.d < 0.01 ? L.on : L.found(tr.d.toFixed(2))) : L.miss;
         else msg = tr.ty === 'o' ? L.rayNone : L.ray(nm[tr.ty], tr.ty === '.');
-        msg += '<p>' + L.tap + '</p>';
+        msg = plus(msg);
       }
-      out(msg);
+      out(msg, all.map(plus));
     }
 
     function drawWarp(ctx, c, w, h, dt) {
@@ -1610,8 +1612,10 @@
         src('void OnTriggerEnter(Collider other) {\n    foreach (var s in FindObjectsByType<AudioSource>(FindObjectsSortMode.None))\n        s.GetComponent<AudioLowPassFilter>().cutoffFrequency = 800f;\n}', { 1: 'bad', 2: 'bad' });
       }
       const moving = approach === 'snap' && b > 0 && b < 1;
-      out('Cutoff <b>' + hz(cutoff) + '</b> · ' + (lang === 'es' ? 'volumen' : 'volume') + ' <b>' + volDb.toFixed(1) + ' dB</b>' + (moving ? ' · ' + L.trans2(Math.round((under ? b : 1 - b) * 100)) : '') +
-        '<p>' + (approach === 'snap' ? L.vSnap : L.vMan(touched)) + '</p>');
+      const msg = (mv, n) => 'Cutoff <b>' + hz(cutoff) + '</b> · ' + (lang === 'es' ? 'volumen' : 'volume') + ' <b>' + volDb.toFixed(1) + ' dB</b>' + (mv === null ? '' : ' · ' + L.trans2(mv)) +
+        '<p>' + (approach === 'snap' ? L.vSnap : L.vMan(n)) + '</p>';
+      out(msg(moving ? Math.round((under ? b : 1 - b) * 100) : null, touched),
+        ['<b>22000 Hz</b> · ' + 'Cutoff ' + (lang === 'es' ? 'volumen' : 'volume') + ' <b>-10.0 dB</b> · ' + L.trans2(100) + '<p>' + (approach === 'snap' ? L.vSnap : L.vMan(999)) + '</p>']);
     });
     return () => { stop(); stage.destroy(); };
   }

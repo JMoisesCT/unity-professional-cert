@@ -526,7 +526,7 @@
       else if (phase === 'stuck') marks = { 4: 'bad', 7: 'bad' };
       else marks = { 4: 'ok', 9: 'ok' };
       cb(src, marks);
-      out(phase === 'stuck' ? bad(L.stuck) : phase === 'loading' ? '<span class="muted">' + L.wait + '</span> ' + code('op.progress = ' + progress.toFixed(2)) : ok(L.exits));
+      out(phase === 'stuck' ? bad(L.stuck) : phase === 'loading' ? '<span class="muted">' + L.wait + '</span> ' + code('op.progress = ' + progress.toFixed(2)) : ok(L.exits), [cond.hang ? bad(L.stuck) : ok(L.exits)]);
     });
     return () => { stop(); stage.destroy(); };
   }
@@ -1784,7 +1784,9 @@
       text(ctx, fit(ctx, (narrow ? '' : 'Canvas › ') + L.ugui1, U[2] - 20), U[0] + 10, U[1] + 34, c.text);
       text(ctx, fit(ctx, (narrow ? '' : 'button.') + 'onClick.AddListener(OnPlay);', U[2] - 20, true), U[0] + 10, U[1] + 56, c.muted, { mono: true });
 
-      out((msg || '<span class="muted">' + L.hint + '</span>') + (result !== undefined ? '<p>' + code('btn') + ' = <b>' + (result === null ? 'null' : 'Button #play-button') + '</b></p>' : ''));
+      const value = (r) => '<p>' + code('btn') + ' = <b>' + (r === null ? 'null' : 'Button #play-button') + '</b></p>';
+      out((msg || '<span class="muted">' + L.hint + '</span>') + (result !== undefined ? value(result) : ''),
+        [q.find ? bad(L.findQ) + value(null) : q.ty === 'Button' ? ok(L.okQ) + value(4) : bad(L.typeQ) + value(null)]);
       const uxCur = cur >= 0 && ROWS[cur].ux !== undefined ? ROWS[cur].ux : (cur === 1 ? 0 : -1);
       const ux = ['<ui:UXML xmlns:ui="UnityEngine.UIElements">', '  <ui:VisualElement name="menu">', '    <ui:Label name="title" text="My Game" />', '    <ui:Button name="play-button" text="Play" />', '    <ui:Button name="options-button" text="Options" />', '  </ui:VisualElement>', '</ui:UXML>'];
       const um = {};
