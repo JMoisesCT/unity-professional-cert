@@ -170,9 +170,25 @@
     return input;
   }
 
+  // Texto de resultado: out(html, variantes). El hueco crece hasta el texto más alto visto y no encoge, para que
+  // la página no salte; con `variantes` (los textos que pueden salir solos) se reserva desde el principio.
   function readout(host) {
     const r = el('div', 'demo-readout');
     host.appendChild(r);
+    let min = 0, sizes = [], sizesKey = null, width = 0;
+    const height = () => r.getBoundingClientRect().height;
+    function fitHeight(reset) {
+      if (reset) {
+        min = 0; r.style.minHeight = '';
+        sizes.forEach((s) => { r.innerHTML = s; min = Math.max(min, height()); });
+        r.innerHTML = lastHTML;
+      }
+      min = Math.max(min, height());
+      r.style.minHeight = min + 'px';
+    }
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => { if (r.clientWidth !== width) { width = r.clientWidth; fitHeight(true); } }).observe(r);
+    }
     // El texto visible puede cambiar muchas veces por segundo. El lector de pantalla recibe una copia
     // solo después de que la persona toque algo, y cuando el mensaje (sin contar los números) se estabiliza.
     const live = el('div', 'sr-only');
@@ -183,10 +199,19 @@
       clearTimeout(timer);
       timer = setTimeout(() => { if (r.isConnected && live.textContent !== r.textContent) live.textContent = r.textContent; }, 900);
     };
-    if (mounting) mounting.onInteract.push(() => { until = performance.now() + 8000; later(); });
-    return (html) => {
-      if (html === lastHTML) return;
-      r.innerHTML = html; lastHTML = html;
+    if (mounting) mounting.onInteract.push((e) => {
+      until = performance.now() + 8000; later();
+      // Al cambiar de modo, los textos son otros: se vuelve a medir.
+      if (e.type === 'change' || (e.type === 'click' && e.target.closest('.seg-btns, .bit'))) sizesKey = null;
+    });
+    return (html, variants) => {
+      const key = variants ? variants.join('|') : '';
+      const reset = key !== sizesKey;
+      if (html === lastHTML && !reset) return;
+      if (html !== lastHTML) r.innerHTML = html;
+      lastHTML = html;
+      if (reset) { sizes = variants || []; sizesKey = key; }
+      fitHeight(reset);
       if (performance.now() > until) return;
       const s = r.textContent.replace(/[\d.,]+/g, '#');
       if (s !== shape) { shape = s; later(); }
@@ -444,7 +469,7 @@
       if (e.type !== 'pointermove') {
         touched = true;
         if (cancelIntro) cancelIntro();
-        tk.onInteract.forEach((f) => f());
+        tk.onInteract.forEach((f) => f(e));
         if (tk.paused && (onCanvas || control.tagName === 'BUTTON')) setPaused(false);
       }
       tk.touch();
@@ -715,13 +740,15 @@
     const ctl = controls(host);
     seg(ctl, MODES.map((m) => ({ v: m.id, l: m.id })), sel, (v) => { sel = v; p = 0; });
     slider(ctl, L.mass, 0.5, 5, 0.5, mass, (v) => { mass = v; p = 0; }, (v) => v + ' kg');
-    const stage = makeCanvas(host, (w) => (w < 500 ? 190 : 220));
+    const stage = makeCanvas(host, (w) => (w < 500 ? 256 : 280));
     const out = readout(host);
     const vAt = (m, t) => {
       const k = m.mass ? F / mass : F;
       if (m.cont) return k * Math.min(t, 1);
       return t >= 0 ? k : 0;
     };
+    // Distancia recorrida en t segundos (integral de la velocidad)
+    const xAt = (m, t) => vAt(m, 2) * (m.cont ? (t < 1 ? t * t / 2 : t - 0.5) : t);
     const palette = (c) => ({ Force: c.accent, Acceleration: c.warn, Impulse: c.ok, VelocityChange: c.bad });
 
     const stop = loop((dt) => {
@@ -731,16 +758,32 @@
       const col = palette(c);
       const { ctx, w, h } = stage;
       ctx.clearRect(0, 0, w, h);
-      const x0 = 40, x1 = w - 14, y0 = h - 28, y1 = 14;
+      const x0 = 40, x1 = w - 14, y0 = h - 42, y1 = 74;
       const vmax = Math.max(...MODES.map((m) => vAt(m, 2))) * 1.15;
       const X = (t) => x0 + (t / 2) * (x1 - x0);
       const Y = (v) => y0 - (v / vmax) * (y0 - y1);
       ctx.strokeStyle = c.border; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x0, y1); ctx.lineTo(x0, y0); ctx.lineTo(x1, y0); ctx.stroke();
       for (let s = 0; s <= 2; s += 0.5) text(ctx, String(s), X(s), y0 + 12, c.muted, { align: 'center' });
-      text(ctx, L.time, x1, y0 + 12, c.muted, { align: 'right' });
+      text(ctx, L.time, (x0 + x1) / 2, y0 + 30, c.muted, { align: 'center' });
       text(ctx, L.vel, x0 + 4, y1, c.muted);
       const tEnd = Math.min(2, p);
+      // Pista: la caja del modo elegido se mueve; las marcas señalan por dónde irían los otros modos
+      const box0 = 34, side = 14 + mass * 2.4, floor = 44;
+      const PX = (m) => box0 + (xAt(m, tEnd) / Math.max(...MODES.map((k) => xAt(k, 2)))) * (w - 76 - box0);
+      ctx.strokeStyle = c.border; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(8, floor); ctx.lineTo(w - 8, floor); ctx.stroke();
+      MODES.forEach((m) => {
+        if (m.id === sel) return;
+        ctx.globalAlpha = 0.45; ctx.fillStyle = col[m.id];
+        ctx.fillRect(PX(m) - 1.5, floor - 12, 3, 12);
+        ctx.globalAlpha = 1;
+      });
+      const cur = MODES.find((m) => m.id === sel), bx = PX(cur);
+      ctx.fillStyle = col[sel];
+      roundRect(ctx, bx - side / 2, floor - side, side, side, 4); ctx.fill();
+      if (tEnd < (cur.cont ? 1 : 0.25)) arrow(ctx, bx + side / 2 + 2, floor - side / 2, bx + side / 2 + 26, floor - side / 2, c.text, 3);
+      text(ctx, xAt(cur, tEnd).toFixed(1) + ' m', w - 8, floor + 12, col[sel], { align: 'right' });
       MODES.forEach((m) => {
         const active = m.id === sel;
         ctx.strokeStyle = col[m.id];
@@ -756,7 +799,7 @@
         }
         ctx.stroke();
         ctx.globalAlpha = 1;
-        if (active) text(ctx, m.id + ': ' + vAt(m, 2).toFixed(1) + ' m/s', X(1.05), Y(vAt(m, 2)) - 10, col[m.id]);
+        if (active) text(ctx, m.id + ': ' + vAt(m, 2).toFixed(1) + ' m/s', x1, Y(vAt(m, 2)) - 10, col[m.id], { align: 'right' });
       });
       const m = MODES.find((x) => x.id === sel);
       const formula = m.mass ? 'Δv = F / m = ' + F + ' / ' + mass + ' = ' + (F / mass).toFixed(1) : 'Δv = ' + F + (lang === 'es' ? ' (ignora la masa)' : ' (ignores mass)');
@@ -934,8 +977,9 @@
         text(ctx, L.frame, bx + 10, gy - gh - 4, c.muted);
       });
       const a = sides[0], b = sides[1];
-      out('<b>' + L.naive + '</b>: ' + L.inst + ' ' + a.inst + ' · ' + L.destroy + ' ' + a.destroyed +
-        '<br><b>' + L.pool + '</b>: ' + L.gets + ' ' + b.gets + ' · ' + L.created + ' ' + b.created);
+      const msg = (i, d, g, n) => '<b>' + L.naive + '</b>: ' + L.inst + ' ' + i + ' · ' + L.destroy + ' ' + d +
+        '<br><b>' + L.pool + '</b>: ' + L.gets + ' ' + g + ' · ' + L.created + ' ' + n;
+      out(msg(a.inst, a.destroyed, b.gets, b.created), [msg(9999, 9999, 9999, 99)]);
     }, { perFrame: true });
     return () => { stop(); stage.destroy(); };
   }
