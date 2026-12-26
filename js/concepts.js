@@ -253,13 +253,13 @@
     const L = {
       es: { fps: 'FPS del juego', key: 'Pulsar tecla (GetKeyDown)', frames: 'Frames (Update)', fixed: 'FixedUpdate (cada 0,02 s)',
         frame: 'Frame', calls: 'Orden en este frame', times: 'vez/veces',
-        lost: '⚠️ En ese frame FixedUpdate <b>no se ejecutó</b>: si lees <code>GetKeyDown</code> en FixedUpdate, el salto se pierde.',
-        caught: 'En ese frame FixedUpdate se ejecutó {n} vez/veces, así que esta vez se detectó… pero no está garantizado. Lee el input en <code>Update</code>.',
+        lost: '⚠️ Tecla en el frame {k}: ahí FixedUpdate <b>no se ejecutó</b>: si lees <code>GetKeyDown</code> en FixedUpdate, el salto se pierde.',
+        caught: 'Tecla en el frame {k}: ahí FixedUpdate se ejecutó {n} vez/veces, así que esta vez se detectó… pero no está garantizado. Lee el input en <code>Update</code>.',
         slow: 'Cámara lenta ×0,2' },
       en: { fps: 'Game FPS', key: 'Press key (GetKeyDown)', frames: 'Frames (Update)', fixed: 'FixedUpdate (every 0.02 s)',
         frame: 'Frame', calls: 'Order in this frame', times: 'time(s)',
-        lost: '⚠️ FixedUpdate <b>did not run</b> in that frame: if you read <code>GetKeyDown</code> in FixedUpdate, the jump is lost.',
-        caught: 'FixedUpdate ran {n} time(s) in that frame, so it was detected this time… but that is not guaranteed. Read input in <code>Update</code>.',
+        lost: '⚠️ Key pressed in frame {k}: FixedUpdate <b>did not run</b> in it: if you read <code>GetKeyDown</code> in FixedUpdate, the jump is lost.',
+        caught: 'Key pressed in frame {k}: FixedUpdate ran {n} time(s) in it, so it was detected this time… but that is not guaranteed. Read input in <code>Update</code>.',
         slow: 'Slow motion ×0.2' }
     }[lang];
 
@@ -284,7 +284,7 @@
 
     const stop = loop((dt) => {
       t += dt * 0.2;
-      if (t > WINDOW) { t = 0; keyFrame = -1; }
+      if (t > WINDOW) t = 0; // la tecla marcada se conserva para poder leer la explicación
       const c = colors();
       const { ctx, w, h } = stage;
       ctx.clearRect(0, 0, w, h);
@@ -337,13 +337,18 @@
       ctx.beginPath(); ctx.moveTo(px, 22); ctx.lineTo(px, 124); ctx.stroke();
 
       const n = fixedCount(cur);
-      const seq = (n ? 'FixedUpdate ×' + n + ' → ' : '') + 'Update → LateUpdate → Render';
-      text(ctx, L.frame + ' ' + cur + ': ' + seq, x0, 146, c.text, { mono: true });
+      const head = L.frame + ' ' + cur + ': ' + (n ? 'FixedUpdate ×' + n + ' → ' : '');
+      const tail = 'Update → LateUpdate → Render';
+      if (w < 480) {
+        // En móvil no cabe en una línea.
+        text(ctx, head, x0, 140, c.text, { mono: true });
+        text(ctx, tail, x0, 157, c.text, { mono: true });
+      } else text(ctx, head + tail, x0, 146, c.text, { mono: true });
 
       let msg = '';
       if (keyFrame >= 0) {
         const kn = fixedCount(keyFrame);
-        msg = kn === 0 ? L.lost : L.caught.replace('{n}', kn);
+        msg = (kn === 0 ? L.lost : L.caught.replace('{n}', kn)).replace('{k}', keyFrame);
       }
       out('<span>' + L.frame + ' ' + cur + ' · FixedUpdate: <b>' + n + '</b> ' + L.times + ' · 1 frame = ' + (frameDt * 1000).toFixed(1) + ' ms</span>' + (msg ? '<p>' + msg + '</p>' : ''));
     });
@@ -555,11 +560,11 @@
     const BITS = NAMES.length;
     const FULL = (1 << BITS) - 1;
     const OBJECTS = [
-      { layer: 8, x: 0.1, label: 'Player' },
-      { layer: 11, x: 0.32, label: 'Pickup' },
-      { layer: 4, x: 0.52, label: 'Water' },
-      { layer: 9, x: 0.72, label: 'Enemy' },
-      { layer: 10, x: 0.93, label: 'Ground' }
+      { layer: 8, x: 0.19, label: 'Player' },
+      { layer: 11, x: 0.38, label: 'Pickup' },
+      { layer: 4, x: 0.57, label: 'Water' },
+      { layer: 9, x: 0.75, label: 'Enemy' },
+      { layer: 10, x: 0.94, label: 'Ground' }
     ];
     let mask = FULL & ~(1 << 2);
     let ray = 0;
@@ -601,11 +606,11 @@
       ctx.clearRect(0, 0, w, h);
       const X = (v) => 16 + v * (w - 32);
       const y = 52;
-      // El rayo sale desde dentro del collider del Player: si Player está en la máscara, se golpea a sí mismo.
-      const origin = 0.1;
-      const hitObj = OBJECTS.filter((o) => o.x >= origin && (mask & (1 << o.layer))).sort((a, b) => a.x - b.x)[0];
-      const end = hitObj ? hitObj.x : 1;
-      const cur = origin + (end - origin) * ray;
+      // El rayo sale de la cámara, detrás del Player: en 3D un raycast no detecta el collider en el que se origina.
+      const rx0 = X(0) + 4;
+      const hitObj = OBJECTS.filter((o) => mask & (1 << o.layer)).sort((a, b) => a.x - b.x)[0];
+      const rx1 = hitObj ? X(hitObj.x) - 14 : w - 4;
+      const cur = rx0 + (rx1 - rx0) * ray;
       OBJECTS.forEach((o) => {
         const inMask = !!(mask & (1 << o.layer));
         const isHit = hitObj === o && ray >= 1;
@@ -616,7 +621,12 @@
         text(ctx, String(o.layer), X(o.x), y, inMask || isHit ? '#fff' : c.muted, { align: 'center' });
       });
       ctx.strokeStyle = c.warn; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(X(origin), y); ctx.lineTo(X(cur), y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(rx0, y); ctx.lineTo(cur, y); ctx.stroke();
+      if (hitObj && ray >= 1) { ctx.fillStyle = c.warn; ctx.beginPath(); ctx.arc(rx1, y, 5, 0, Math.PI * 2); ctx.fill(); }
+      // Cámara en tercera persona
+      ctx.fillStyle = c.text;
+      roundRect(ctx, 3, y - 7, 13, 14, 3); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(15, y); ctx.lineTo(21, y - 6); ctx.lineTo(21, y + 6); ctx.closePath(); ctx.fill();
       const bin = (mask >>> 0).toString(2).padStart(BITS, '0');
       out(L.mask + ': ' + code('int mask = ' + expr() + ';') + ' = <b>' + (mask === FULL ? -1 : mask) + '</b> ' + code(bin) +
         '<p>' + (hitObj ? L.hit + ' <b>' + hitObj.label + '</b> (layer ' + hitObj.layer + ')' : L.nohit) + '</p>');
@@ -801,12 +811,12 @@
 
   function mountNavMesh(host, lang) {
     const L = {
-      es: { doorOpen: 'Puerta abierta', doorClosed: 'Puerta cerrada (Carve)', swamp: 'Pantano', cost1: 'coste 1', cost5: 'coste 5', blocked: 'Not Walkable', tap: 'Toca una celda para mover el destino.', len: 'Longitud', cost: 'coste total', none: 'No hay ruta (SetDestination no encuentra camino completo)' },
-      en: { doorOpen: 'Door open', doorClosed: 'Door closed (Carve)', swamp: 'Swamp', cost1: 'cost 1', cost5: 'cost 5', blocked: 'Not Walkable', tap: 'Tap a cell to move the destination.', len: 'Length', cost: 'total cost', none: 'No path (SetDestination cannot find a complete path)' }
+      es: { doorOpen: 'Puerta abierta', doorClosed: 'Puerta cerrada (Carve)', swamp: 'Pantano', cost1: 'coste 1', cost5: 'coste 5', blocked: 'Not Walkable', tap: 'Toca una celda para mover el destino.', len: 'Longitud', cost: 'coste total', snapped: 'El destino (rojo) está fuera de la NavMesh: el agente va al <b>punto válido más cercano</b> (verde). Si no hubiera ninguno cerca, <code>SetDestination</code> devolvería <code>false</code>.' },
+      en: { doorOpen: 'Door open', doorClosed: 'Door closed (Carve)', swamp: 'Swamp', cost1: 'cost 1', cost5: 'cost 5', blocked: 'Not Walkable', tap: 'Tap a cell to move the destination.', len: 'Length', cost: 'total cost', snapped: 'The destination (red) is off the NavMesh: the agent goes to the <b>closest valid point</b> (green). If there were none nearby, <code>SetDestination</code> would return <code>false</code>.' }
     }[lang];
     const COLS = 16, ROWS = 10;
     let doorOpen = true, swampCost = 5;
-    let start = { x: 1, y: 5 }, goal = { x: 14, y: 5 };
+    let start = { x: 1, y: 5 }, wanted = { x: 14, y: 5 }, goal = wanted; // wanted: celda pedida; goal: punto válido de la malla
     const wall = (x, y) => x === 7 && !(y === 0) && !(y === 4 || y === 5);
     const door = (x, y) => x === 7 && (y === 4 || y === 5);
     const swamp = (x, y) => x >= 10 && x <= 12 && y >= 2 && y <= 8;
@@ -816,6 +826,17 @@
       if (swamp(x, y)) return swampCost;
       return 1;
     }
+    // Celda transitable más cercana (como hace SetDestination con un destino fuera de la malla).
+    function nearest(p) {
+      if (cellCost(p.x, p.y) !== Infinity) return p;
+      let best = p, bd = Infinity;
+      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+        const d = Math.hypot(x - p.x, y - p.y);
+        if (d < bd && cellCost(x, y) !== Infinity) { bd = d; best = { x, y }; }
+      }
+      return best;
+    }
+    // La fila 0 siempre está libre, así que entre dos celdas transitables siempre hay ruta.
     function astar() {
       const key = (x, y) => y * COLS + x;
       const g = new Map([[key(start.x, start.y), 0]]);
@@ -855,10 +876,9 @@
     let result = astar(), agentT = 0;
     function replan() {
       // El agente replanifica desde su posición actual (celda más cercana).
-      if (result && result.path.length) {
-        const i = Math.max(0, Math.min(result.path.length - 1, Math.floor(agentT)));
-        start = result.path[i];
-      }
+      const i = Math.max(0, Math.min(result.path.length - 1, Math.floor(agentT)));
+      start = nearest(result.path[i]);
+      goal = nearest(wanted);
       result = astar();
       agentT = 0;
     }
@@ -868,8 +888,8 @@
     let geo = { cell: 20, ox: 0, oy: 0 };
     const stage = makeCanvas(host, (w) => Math.round(Math.min(w, 720) / COLS * ROWS) + 4, (px, py) => {
       const x = Math.floor((px - geo.ox) / geo.cell), y = Math.floor((py - geo.oy) / geo.cell);
-      if (x < 0 || y < 0 || x >= COLS || y >= ROWS || cellCost(x, y) === Infinity) return;
-      goal = { x, y };
+      if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return;
+      wanted = { x, y };
       replan();
     });
     const out = readout(host);
@@ -889,27 +909,28 @@
         ctx.fillStyle = fill;
         ctx.fillRect(cx(x) + 1, cy(y) + 1, cell - 2, cell - 2);
       }
-      if (result) {
-        ctx.strokeStyle = c.accent; ctx.lineWidth = 3; ctx.lineJoin = 'round';
-        ctx.beginPath();
-        result.path.forEach((p, i) => { const X = cx(p.x) + cell / 2, Y = cy(p.y) + cell / 2; if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
-        ctx.stroke();
-        agentT = Math.min(result.path.length - 1, agentT + dt * 4);
-        const i = Math.floor(agentT), f = agentT - i;
-        const a = result.path[i], b = result.path[Math.min(i + 1, result.path.length - 1)];
-        const ax = cx(a.x + (b.x - a.x) * f) + cell / 2, ay = cy(a.y + (b.y - a.y) * f) + cell / 2;
-        ctx.fillStyle = c.accent;
-        ctx.beginPath(); ctx.arc(ax, ay, cell * 0.35, 0, Math.PI * 2); ctx.fill();
-        if (agentT >= result.path.length - 1) { start = { x: goal.x, y: goal.y }; }
-      } else {
-        ctx.fillStyle = c.accent;
-        ctx.beginPath(); ctx.arc(cx(start.x) + cell / 2, cy(start.y) + cell / 2, cell * 0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = c.accent; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      result.path.forEach((p, i) => { const X = cx(p.x) + cell / 2, Y = cy(p.y) + cell / 2; if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+      ctx.stroke();
+      agentT = Math.min(result.path.length - 1, agentT + dt * 4);
+      const i = Math.floor(agentT), f = agentT - i;
+      const a = result.path[i], b = result.path[Math.min(i + 1, result.path.length - 1)];
+      const ax = cx(a.x + (b.x - a.x) * f) + cell / 2, ay = cy(a.y + (b.y - a.y) * f) + cell / 2;
+      ctx.fillStyle = c.accent;
+      ctx.beginPath(); ctx.arc(ax, ay, cell * 0.35, 0, Math.PI * 2); ctx.fill();
+      if (agentT >= result.path.length - 1) { start = { x: goal.x, y: goal.y }; }
+      const off = goal !== wanted;
+      if (off) {
+        ctx.strokeStyle = c.bad; ctx.lineWidth = 2; ctx.setLineDash([3, 3]);
+        ctx.strokeRect(cx(wanted.x) + 2, cy(wanted.y) + 2, cell - 4, cell - 4);
+        ctx.beginPath(); ctx.moveTo(cx(wanted.x) + cell / 2, cy(wanted.y) + cell / 2); ctx.lineTo(cx(goal.x) + cell / 2, cy(goal.y) + cell / 2); ctx.stroke();
+        ctx.setLineDash([]);
       }
       ctx.strokeStyle = c.ok; ctx.lineWidth = 3;
       ctx.strokeRect(cx(goal.x) + 3, cy(goal.y) + 3, cell - 6, cell - 6);
-      out(L.tap + '<p>' + (result
-        ? L.len + ': <b>' + (result.path.length - 1) + '</b> · ' + L.cost + ': <b>' + result.cost.toFixed(1) + '</b>'
-        : '⚠️ ' + L.none) + '</p>');
+      out(L.tap + '<p>' + L.len + ': <b>' + (result.path.length - 1) + '</b> · ' + L.cost + ': <b>' + result.cost.toFixed(1) + '</b></p>' +
+        (off ? '<p>⚠️ ' + L.snapped + '</p>' : ''));
     });
     return () => { stop(); stage.destroy(); };
   }
@@ -1130,13 +1151,13 @@
       text: {
         es: {
           title: 'LayerMask: máscaras de bits y raycasts',
-          summary: 'Una `LayerMask` es un entero donde cada bit representa una capa. `1 << n` activa solo la capa `n`, `|` combina capas y `~` invierte la máscara. Activa y desactiva capas y mira qué objeto golpea el raycast.',
-          points: ['`1 << LayerMask.NameToLayer("Enemy")` → solo Enemy.', '`~(1 << player)` → todo menos Player (el raycast no se golpea a sí mismo).', '`LayerMask.GetMask("Enemy", "Ground")` es una forma legible de combinar.', 'Ojo: pasar el **índice** de la capa (8) en lugar de la máscara (`1 << 8`) es un error clásico.']
+          summary: 'Una `LayerMask` es un entero donde cada bit representa una capa. `1 << n` activa solo la capa `n`, `|` combina capas y `~` invierte la máscara. Activa y desactiva capas y mira qué objeto golpea el raycast que sale de la cámara, situada detrás del Player.',
+          points: ['`1 << LayerMask.NameToLayer("Enemy")` → solo Enemy.', '`~(1 << player)` → todo menos Player (el raycast de la cámara no choca con tu propio personaje).', '`LayerMask.GetMask("Enemy", "Ground")` es una forma legible de combinar.', 'Ojo: pasar el **índice** de la capa (8) en lugar de la máscara (`1 << 8`) es un error clásico.', 'En 3D, un raycast no detecta el collider **en el que se origina**; en 2D sí, salvo que desactives `Physics2D.queriesStartInColliders`.']
         },
         en: {
           title: 'LayerMask: bit masks and raycasts',
-          summary: 'A `LayerMask` is an integer where each bit represents a layer. `1 << n` enables only layer `n`, `|` combines layers and `~` inverts the mask. Toggle layers and see which object the raycast hits.',
-          points: ['`1 << LayerMask.NameToLayer("Enemy")` → Enemy only.', '`~(1 << player)` → everything except Player (the raycast does not hit itself).', '`LayerMask.GetMask("Enemy", "Ground")` is a readable way to combine.', 'Watch out: passing the layer **index** (8) instead of the mask (`1 << 8`) is a classic bug.']
+          summary: 'A `LayerMask` is an integer where each bit represents a layer. `1 << n` enables only layer `n`, `|` combines layers and `~` inverts the mask. Toggle layers and see which object is hit by the raycast coming from the camera, placed behind the Player.',
+          points: ['`1 << LayerMask.NameToLayer("Enemy")` → Enemy only.', '`~(1 << player)` → everything except Player (the camera raycast does not hit your own character).', '`LayerMask.GetMask("Enemy", "Ground")` is a readable way to combine.', 'Watch out: passing the layer **index** (8) instead of the mask (`1 << 8`) is a classic bug.', 'In 3D, a raycast does not detect the collider **it starts inside**; in 2D it does, unless you disable `Physics2D.queriesStartInColliders`.']
         }
       }
     },
@@ -1176,12 +1197,12 @@
         es: {
           title: 'NavMesh: rutas, Carve y costes de área',
           summary: 'El agente busca la ruta de **menor coste** (A*), no necesariamente la más corta. Cierra la puerta (un `NavMeshObstacle` con **Carve** recorta la malla) o cambia el coste del pantano y mira cómo el agente recalcula la ruta. Toca el mapa para mover el destino.',
-          points: ['Obstáculo que bloquea rutas: `NavMeshObstacle` + **Carve**.', 'Evitar una zona sin prohibirla: área con **coste** mayor.', 'Not Walkable: el área queda fuera de la malla.', 'Llegada: `!agent.pathPending && agent.remainingDistance <= agent.stoppingDistance`.']
+          points: ['Obstáculo que bloquea rutas: `NavMeshObstacle` + **Carve**.', 'Evitar una zona sin prohibirla: área con **coste** mayor.', 'Not Walkable: el área queda fuera de la malla; un destino ahí se ajusta al punto válido más cercano.', 'Llegada: `!agent.pathPending && agent.remainingDistance <= agent.stoppingDistance`.']
         },
         en: {
           title: 'NavMesh: paths, Carve and area costs',
           summary: 'The agent looks for the **lowest-cost** path (A*), not necessarily the shortest. Close the door (a `NavMeshObstacle` with **Carve** cuts the mesh) or change the swamp cost and see how the agent recalculates its path. Tap the map to move the destination.',
-          points: ['Obstacle that blocks paths: `NavMeshObstacle` + **Carve**.', 'Avoid an area without forbidding it: an area with a higher **cost**.', 'Not Walkable: the area is left out of the mesh.', 'Arrival: `!agent.pathPending && agent.remainingDistance <= agent.stoppingDistance`.']
+          points: ['Obstacle that blocks paths: `NavMeshObstacle` + **Carve**.', 'Avoid an area without forbidding it: an area with a higher **cost**.', 'Not Walkable: the area is left out of the mesh; a destination there snaps to the closest valid point.', 'Arrival: `!agent.pathPending && agent.remainingDistance <= agent.stoppingDistance`.']
         }
       }
     },
