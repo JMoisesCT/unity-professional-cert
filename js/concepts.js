@@ -7,6 +7,9 @@
  *   text: { es: { title, summary, points[] }, en: { ... } },
  *   mount(host, lang) -> destroy()           // monta la demo dentro de host y devuelve una función de limpieza
  * }
+ *
+ * La app no llama a mount directamente, sino a UCP.mountDemo(concepto, host, lang), que añade el reproductor:
+ * pausa, repetir, cámara lenta, inicio al entrar en pantalla y demostración automática (js/concepts/intros.js).
  */
 (function () {
   'use strict';
@@ -42,6 +45,7 @@
     wrap.appendChild(cv);
     host.appendChild(wrap);
     const st = { cv, ctx: cv.getContext('2d'), w: 300, h: 200 };
+    const tk = mounting;
     function resize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       st.w = Math.max(240, wrap.clientWidth);
@@ -50,6 +54,7 @@
       cv.height = Math.round(st.h * dpr);
       cv.style.height = st.h + 'px';
       st.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (tk) tk.touch(); // cambiar el tamaño borra el canvas: hay que redibujar aunque esté en pausa
     }
     resize();
     let ro = null;
@@ -66,18 +71,48 @@
     return st;
   }
 
-  function loop(fn) {
-    let alive = true;
-    let last = performance.now();
-    let id = requestAnimationFrame(function f(now) {
+  // Reloj de una demo. Solo pide frames si está visible y sin pausa; en otro caso, touch() redibuja una vez.
+  let mounting = null; // reloj de la demo que se está montando
+  function createTicker() {
+    const tk = { paused: false, visible: true, speed: 1, subs: [], onTick: null, onInteract: [] };
+    let id = 0, last = 0, fresh = true, dirty = false, alive = true;
+    const running = () => tk.visible && !tk.paused;
+    function wake() { if (!id && alive && (running() || dirty)) id = requestAnimationFrame(frame); }
+    function frame(now) {
+      id = 0;
       if (!alive) return;
-      // El timestamp de rAF puede ser anterior a performance.now() en el primer frame: nunca usar dt negativo.
-      const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
-      last = now;
-      fn(dt);
-      id = requestAnimationFrame(f);
-    });
-    return () => { alive = false; cancelAnimationFrame(id); };
+      const run = running();
+      // El primer frame tras una pausa no avanza, y el timestamp de rAF nunca debe dar un dt negativo.
+      const real = run && !fresh ? Math.max(0, Math.min(0.1, (now - last) / 1000)) : 0;
+      last = now; fresh = !run; dirty = false;
+      tk.subs.slice().forEach((s) => s(real));
+      if (run && tk.onTick) tk.onTick(real * tk.speed);
+      wake();
+    }
+    tk.wake = wake;
+    tk.touch = () => { dirty = true; wake(); };
+    tk.stop = () => { alive = false; cancelAnimationFrame(id); };
+    return tk;
+  }
+
+  // fn(dt) en cada frame. Con { perFrame: true } (demos que cuentan frames), la cámara lenta
+  // reduce cuántos frames se simulan en lugar de acortar dt.
+  function loop(fn, opts) {
+    const own = !mounting;
+    const tk = mounting || createTicker();
+    const perFrame = !!(opts && opts.perFrame);
+    let acc = 0;
+    const sub = (real) => {
+      if (!perFrame || tk.speed >= 1 || !real) { fn(real * tk.speed); return; }
+      acc += real;
+      const step = 1 / (60 * tk.speed);
+      if (acc < step) return;
+      acc = Math.min(acc - step, step);
+      fn(1 / 60);
+    };
+    tk.subs.push(sub);
+    tk.touch();
+    return () => { tk.subs = tk.subs.filter((s) => s !== sub); if (own) tk.stop(); };
   }
 
   function controls(host) {
@@ -137,10 +172,25 @@
 
   function readout(host) {
     const r = el('div', 'demo-readout');
-    r.setAttribute('aria-live', 'polite');
     host.appendChild(r);
-    let lastHTML = '';
-    return (html) => { if (html !== lastHTML) { r.innerHTML = html; lastHTML = html; } };
+    // El texto visible puede cambiar muchas veces por segundo. El lector de pantalla recibe una copia
+    // solo después de que la persona toque algo, y cuando el mensaje (sin contar los números) se estabiliza.
+    const live = el('div', 'sr-only');
+    live.setAttribute('aria-live', 'polite');
+    host.appendChild(live);
+    let lastHTML = '', shape = '', until = 0, timer = 0;
+    const later = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (r.isConnected && live.textContent !== r.textContent) live.textContent = r.textContent; }, 900);
+    };
+    if (mounting) mounting.onInteract.push(() => { until = performance.now() + 8000; later(); });
+    return (html) => {
+      if (html === lastHTML) return;
+      r.innerHTML = html; lastHTML = html;
+      if (performance.now() > until) return;
+      const s = r.textContent.replace(/[\d.,]+/g, '#');
+      if (s !== shape) { shape = s; later(); }
+    };
   }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -244,6 +294,174 @@
 
   // Kit compartido con los archivos de js/concepts/*.js
   UCP.conceptKit = { colors, FONT, MONO, el, makeCanvas, loop, controls, button, seg, slider, toggle, readout, roundRect, text, code, codeBlock, drag, arrow, box, lerp, clamp, ease, esc: escHTML };
+
+  /* ---------------------------------------------------------
+     Reproductor común: UCP.mountDemo(concepto, host, lang) -> destroy()
+     --------------------------------------------------------- */
+
+  const ICON = {
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>'
+  };
+  const PLAYER = {
+    es: { pause: 'Pausa', play: 'Reanudar', again: 'Repetir', speed: 'Velocidad de la animación', auto: 'Demo automática · toca para seguir tú',
+      reduced: 'En pausa porque tu dispositivo pide reducir el movimiento. Pulsa Reanudar para verla.', canvas: 'Animación: ', dec: ',' },
+    en: { pause: 'Pause', play: 'Resume', again: 'Replay', speed: 'Animation speed', auto: 'Automatic demo · tap to take over',
+      reduced: 'Paused because your device asks to reduce motion. Press Resume to watch it.', canvas: 'Animation: ', dec: '.' }
+  };
+
+  UCP.mountDemo = function (cc, host, lang) {
+    const L = PLAYER[lang];
+    const tk = createTicker();
+    const body = el('div');
+    host.appendChild(body);
+    let destroy = null, io = null, started = false, touched = false, cancelIntro = null;
+    let scripted = false; // true mientras la demostración automática maneja los controles
+
+    // Barra: va justo debajo del canvas
+    const bar = el('div', 'demo-player');
+    const playB = button(bar, '', () => setPaused(!tk.paused));
+    const againB = button(bar, '<i aria-hidden="true">↻</i><span>' + L.again + '</span>', repeat);
+    againB.setAttribute('aria-label', L.again);
+    const speeds = seg(bar, [1, 0.5, 0.25].map((v) => ({ v, l: '×' + String(v).replace('.', L.dec) })), 1, (v) => { tk.speed = v; });
+    speeds.setAttribute('aria-label', L.speed);
+    const note = el('p', 'demo-note');
+    note.hidden = true;
+    bar.appendChild(note);
+    // Una vez usado, el aviso conserva su hueco para que el texto de debajo no salte.
+    const say = (s) => { if (s) { note.textContent = s; note.hidden = false; } note.style.visibility = s ? '' : 'hidden'; };
+
+    function setPaused(v) {
+      tk.paused = v;
+      playB.innerHTML = (v ? ICON.play : ICON.pause) + '<span>' + (v ? L.play : L.pause) + '</span>';
+      playB.setAttribute('aria-label', v ? L.play : L.pause);
+      if (!v && note.textContent === L.reduced) say('');
+      tk.wake();
+    }
+
+    // Controles propios de la demo (sin los de la barra)
+    const own = (sel) => Array.from(body.querySelectorAll(sel)).filter((e) => !bar.contains(e));
+
+    function mountBody() {
+      tk.onInteract = [];
+      mounting = tk;
+      try { destroy = cc.mount(body, lang); } finally { mounting = null; }
+      const stage = body.querySelector('.demo-stage');
+      stage.after(bar);
+      const cv = stage.querySelector('canvas');
+      cv.setAttribute('role', 'img');
+      cv.setAttribute('aria-label', L.canvas + cc.text[lang].title);
+      if (io) io.disconnect();
+      if (window.IntersectionObserver) {
+        // Empieza cuando se ve buena parte del canvas (sin contar la barra de navegación inferior del móvil).
+        tk.visible = false;
+        io = new IntersectionObserver((es) => {
+          const e = es[es.length - 1];
+          if (e.intersectionRatio >= 0.4) started = true;
+          tk.visible = started && e.intersectionRatio > 0;
+          tk.wake();
+        }, { threshold: [0, 0.01, 0.4], rootMargin: '0px 0px -60px 0px' });
+        io.observe(stage);
+      }
+    }
+    function unmountBody() {
+      if (cancelIntro) cancelIntro();
+      if (destroy) destroy();
+      destroy = null;
+      tk.subs = [];
+      body.textContent = '';
+    }
+
+    // Repetir: vuelve a montar la demo conservando los ajustes que haya elegido la persona.
+    const STATE = '.seg-btns, .bit, .demo-toggle input, .demo-slider input';
+    const read = (e) => (e.classList.contains('seg-btns') ? Array.from(e.children).findIndex((b) => b.classList.contains('on'))
+      : e.classList.contains('bit') ? e.classList.contains('on') : e.type === 'checkbox' ? e.checked : e.value);
+    function repeat() {
+      const saved = touched ? own(STATE).map(read) : [];
+      const focus = document.activeElement;
+      unmountBody();
+      mountBody();
+      saved.forEach((v, i) => {
+        const e = own(STATE)[i];
+        if (!e || read(e) === v) return;
+        if (e.classList.contains('seg-btns')) { if (e.children[v]) e.children[v].click(); }
+        else if (e.type === 'range') { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }
+        else e.click();
+      });
+      if (bar.contains(focus)) focus.focus({ preventScroll: true });
+      setPaused(false);
+      if (!touched) startIntro();
+    }
+
+    // Demostración automática de las demos que solo se mueven al usarlas (js/concepts/intros.js)
+    function startIntro() {
+      const steps = (UCP.demoIntros || {})[cc.id];
+      if (!steps) return;
+      let i = 0, wait = 1, slide = null, release = null, mark = null;
+      const unmark = () => { if (mark) mark.classList.remove('demo-auto'); mark = null; };
+      const point = (e, type, x, y) => {
+        const r = e.getBoundingClientRect(), o = { clientX: r.left + x, clientY: r.top + y, bubbles: true };
+        e.dispatchEvent(type === 'click' ? new MouseEvent(type, o) : new PointerEvent(type, o));
+      };
+      const end = () => { unmark(); if (release) release(); tk.onTick = null; cancelIntro = null; say(''); };
+      cancelIntro = end;
+      say(L.auto);
+      tk.onTick = (dt) => { scripted = true; try { tick(dt); } finally { scripted = false; } };
+      function tick(dt) {
+        if (slide) {
+          slide.k = Math.min(1, slide.k + dt / 1.2);
+          slide.e.value = lerp(slide.from, slide.to, slide.k);
+          slide.e.dispatchEvent(new Event('input', { bubbles: true }));
+          if (slide.k < 1) return;
+          slide = null;
+        }
+        wait -= dt;
+        if (wait > 0) return;
+        if (release) { release(); release = null; }
+        if (i >= steps.length) { end(); return; }
+        const s = steps[i++];
+        unmark();
+        wait = s.wait || 1.8;
+        const e = 'b' in s ? own('button')[s.b] : 's' in s ? own('input[type=range]')[s.s] : 't' in s ? own('input[type=checkbox]')[s.t] : body.querySelector('canvas');
+        if (!e) return;
+        if (e.tagName !== 'CANVAS') { mark = e.closest('label') || e; mark.classList.add('demo-auto'); }
+        if ('s' in s) slide = { e, k: 0, from: Number(e.value), to: s.to };
+        else if (s.tap || s.hold) {
+          const p = (s.tap || s.hold)(e.clientWidth, e.clientHeight);
+          point(e, 'pointerdown', p[0], p[1]);
+          if (s.tap) { point(e, 'pointerup', p[0], p[1]); point(e, 'click', p[0], p[1]); }
+          else release = () => point(e, 'pointerup', p[0], p[1]);
+        } else e.click();
+      }
+    }
+
+    // Al usar la demo, se corta la demostración automática y, si estaba en pausa, se reanuda.
+    function interact(e) {
+      if (scripted || !e.isTrusted || bar.contains(e.target)) return; // click() genera input/change «trusted» en las casillas
+      const onCanvas = e.target.tagName === 'CANVAS';
+      const control = e.target.closest('button, .demo-toggle, .demo-slider');
+      if (!onCanvas && !control) return;
+      if (e.type !== 'pointermove') {
+        touched = true;
+        if (cancelIntro) cancelIntro();
+        tk.onInteract.forEach((f) => f());
+        if (tk.paused && (onCanvas || control.tagName === 'BUTTON')) setPaused(false);
+      }
+      tk.touch();
+    }
+    ['pointerdown', 'pointermove', 'click', 'input', 'change'].forEach((t) => body.addEventListener(t, interact, true));
+
+    // El tema cambia los colores: hay que redibujar aunque esté en pausa.
+    const mo = new MutationObserver(() => tk.touch());
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    setPaused(reduce);
+    mountBody();
+    startIntro();
+    if (reduce) say(L.reduced);
+    return () => { unmountBody(); tk.stop(); mo.disconnect(); if (io) io.disconnect(); };
+  };
 
   /* ---------------------------------------------------------
      1. Ciclo de vida y bucle de frames (FixedUpdate vs Update)
@@ -718,7 +936,7 @@
       const a = sides[0], b = sides[1];
       out('<b>' + L.naive + '</b>: ' + L.inst + ' ' + a.inst + ' · ' + L.destroy + ' ' + a.destroyed +
         '<br><b>' + L.pool + '</b>: ' + L.gets + ' ' + b.gets + ' · ' + L.created + ' ' + b.created);
-    });
+    }, { perFrame: true });
     return () => { stop(); stage.destroy(); };
   }
 
