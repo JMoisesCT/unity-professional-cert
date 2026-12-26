@@ -398,7 +398,7 @@
     document.body.appendChild(wrap);
     document.body.classList.add('modal-open');
     let destroy = null;
-    try { destroy = cc.mount(wrap.querySelector('#modalDemo'), lang); }
+    try { destroy = UCP.mountDemo(cc, wrap.querySelector('#modalDemo'), lang); }
     catch (e) { wrap.querySelector('#modalDemo').innerHTML = '<p class="muted">' + esc(String(e)) + '</p>'; }
     modal = { id, el: wrap, destroy, opener: opener || null };
     wrap.addEventListener('click', (e) => {
@@ -1206,7 +1206,7 @@
       'concepts'
     );
     try {
-      cleanupView = cc.mount(document.getElementById('demo'), lang);
+      cleanupView = UCP.mountDemo(cc, document.getElementById('demo'), lang);
     } catch (e) {
       document.getElementById('demo').innerHTML = '<p class="muted">' + esc(String(e)) + '</p>';
     }

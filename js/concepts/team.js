@@ -167,7 +167,7 @@
 
   function mountGitUnity(host, lang) {
     const L = {
-      es: { tTree: 'Qué versionar', tMeta: 'GUIDs y .meta', all: 'git add . (todo)', rec: '.gitignore recomendado', withMeta: 'Ana sube también Sword.fbx.meta', again: '↻ Repetir',
+      es: { tTree: 'Qué versionar', tMeta: 'GUIDs y .meta', all: 'git add . (todo)', rec: '.gitignore recomendado', withMeta: 'Ana sube también Sword.fbx.meta',
         on: 'versionado', off: 'ignorado', repo: 'Tamaño del repositorio', clone: 'cada clon descarga', tap: 'Toca una carpeta para incluirla o ignorarla.',
         miss: '✗ Falta versionar <b>{f}</b>: definen el proyecto y tus compañeros no podrán abrirlo igual.',
         junk: '⚠️ Sobran <b>{f}</b>: son cachés y archivos locales que Unity regenera.', lib: ' Solo <code>Library/</code> pesa 6.4 GB.',
@@ -177,7 +177,7 @@
         p: ['Ana importa Sword.fbx: Unity crea Sword.fbx.meta con un GUID aleatorio y la escena guarda ese GUID.', 'Ana hace commit y push…', 'Ben hace pull…', 'Unity de Ben importa los cambios…'],
         okM: '✓ El <code>.meta</code> viajó con el asset: Ben tiene el mismo GUID (a3f9…), así que la referencia de <code>Level.unity</code> se resuelve.',
         badM: '✗ Sin el <code>.meta</code>, Unity de Ben <b>sí</b> importa Sword.fbx, pero genera un <code>.meta</code> nuevo con <b>otro GUID</b> (7c21…, no se deriva del nombre). La escena busca a3f9… → <b>Missing</b>. También se pierden los ajustes de importación.' },
-      en: { tTree: 'What to version', tMeta: 'GUIDs and .meta', all: 'git add . (everything)', rec: 'Recommended .gitignore', withMeta: 'Ana also commits Sword.fbx.meta', again: '↻ Replay',
+      en: { tTree: 'What to version', tMeta: 'GUIDs and .meta', all: 'git add . (everything)', rec: 'Recommended .gitignore', withMeta: 'Ana also commits Sword.fbx.meta',
         on: 'tracked', off: 'ignored', repo: 'Repository size', clone: 'every clone downloads', tap: 'Tap a folder to track or ignore it.',
         miss: '✗ You must track <b>{f}</b>: they define the project and your teammates cannot open it the same way.',
         junk: '⚠️ Not needed: <b>{f}</b>. They are caches and local files Unity regenerates.', lib: ' <code>Library/</code> alone is 6.4 GB.',
@@ -199,7 +199,6 @@
     button(c1, L.all, () => { inc = F.map(() => true); });
     button(c1, L.rec, () => { inc = F.map((f) => f.req); }, true);
     toggle(c2, L.withMeta, withMeta, (v) => { withMeta = v; t = 0; });
-    button(c2, L.again, () => { t = 0; });
     const hfn = (w) => (tab === 'tree' ? TOP + F.length * ROW + 56 : w < 640 ? 318 : 120);
     const stage = makeCanvas(host, hfn, (x, y) => {
       if (tab !== 'tree') return;
@@ -311,7 +310,7 @@
 
   function mountMerge(host, lang) {
     const L = {
-      es: { bin: 'Binary', txt: 'Force Text (YAML)', plain: 'Merge de texto', yaml: 'UnityYAMLMerge', one: 'Una escena grande', split: 'Prefabs + escenas aditivas', lock: 'Bloqueo de archivos', again: '↻ Repetir',
+      es: { bin: 'Binary', txt: 'Force Text (YAML)', plain: 'Merge de texto', yaml: 'UnityYAMLMerge', one: 'Una escena grande', split: 'Prefabs + escenas aditivas', lock: 'Bloqueo de archivos',
         wait: '🔒 espera a Ana', base: 'base',
         r: { bin: '✗ Conflicto binario: hay que elegir la versión de Ana o la de Ben', plain: '✗ Conflicto de texto en el YAML', yaml: '✓ Smart Merge fusiona los dos cambios', split: '✓ Archivos distintos: sin conflicto', lock: '✓ Sin conflicto: Ben esperó su turno' },
         m: { bin: 'En binario Git solo ve que «los archivos binarios difieren»: no hay diff ni merge posible. UnityYAMLMerge tampoco puede ayudar. Uno de los dos pierde su cambio.',
@@ -319,7 +318,7 @@
           yaml: '<b>UnityYAMLMerge</b> (incluido con Unity) entiende la estructura de escenas y prefabs: sabe que Door y Lamp son objetos distintos y fusiona ambos. Se configura como merge tool en Git o Unity Version Control.',
           split: 'Ana edita <code>Door.prefab</code> y Ben edita <code>Lighting.unity</code> (escena aditiva): cada uno toca un archivo distinto, así que no hay nada que fusionar. Es la estrategia que más conflictos evita.',
           lock: 'Con <b>file locking</b> (Git LFS o Unity Version Control) Ben no puede editar <code>Level.unity</code> mientras Ana la tiene bloqueada: no hay conflicto, pero trabajan en serie.' } },
-      en: { bin: 'Binary', txt: 'Force Text (YAML)', plain: 'Text merge', yaml: 'UnityYAMLMerge', one: 'One big scene', split: 'Prefabs + additive scenes', lock: 'File locking', again: '↻ Replay',
+      en: { bin: 'Binary', txt: 'Force Text (YAML)', plain: 'Text merge', yaml: 'UnityYAMLMerge', one: 'One big scene', split: 'Prefabs + additive scenes', lock: 'File locking',
         wait: '🔒 waits for Ana', base: 'base',
         r: { bin: '✗ Binary conflict: pick Ana’s version or Ben’s', plain: '✗ Text conflict in the YAML', yaml: '✓ Smart Merge combines both changes', split: '✓ Different files: no conflict', lock: '✓ No conflict: Ben waited his turn' },
         m: { bin: 'In binary, Git only sees “binary files differ”: no diff and no merge. UnityYAMLMerge cannot help either. One of them loses their change.',
@@ -335,7 +334,6 @@
     const ctl2 = controls(host);
     seg(ctl2, [{ v: false, l: L.one }, { v: true, l: L.split }], split, (v) => { split = v; t = 0; });
     toggle(ctl2, L.lock, false, (v) => { lock = v; t = 0; });
-    button(ctl2, L.again, () => { t = 0; });
     const stage = makeCanvas(host, 180);
     const out = readout(host);
     const cb = codeBlock(host);
@@ -411,7 +409,7 @@
 
   function mountBinaries(host, lang) {
     const L = {
-      es: { tLfs: 'Git LFS', tLock: 'Bloqueo (locking)', again: '↻ Repetir', commit: 'commit', hist: 'historial .git', lfsS: 'almacén LFS (servidor)',
+      es: { tLfs: 'Git LFS', tLock: 'Bloqueo (locking)', commit: 'commit', hist: 'historial .git', lfsS: 'almacén LFS (servidor)',
         s: { git: 'Git normal', zip: 'Subir en ZIP', gc: 'git gc diario', ignore: '.gitignore + email', lfs: 'Git LFS' },
         m: { git: '✗ Cada versión completa de cada PSD/WAV/FBX queda para siempre en el historial: cada <code>git clone</code> descarga todas.',
           zip: '✗ Un ZIP de un binario apenas comprime y se sigue guardando entero en cada commit. Además ya no puedes ver ni importar el archivo directamente.',
@@ -422,7 +420,7 @@
         lk: { off: 'Sin bloqueo', on: 'Con bloqueo (exclusive checkout)' }, edit: 'edita Hero.psd', locked: '🔒 bloqueado por Ana', lost: 'trabajo perdido',
         lm: { off: '✗ Los dos editaron Hero.psd a la vez. Un PSD es binario: no se puede fusionar, así que al subir Ben hay que elegir una versión y el trabajo de Ana se pierde.',
           on: '✓ Ana bloquea Hero.psd (<b>exclusive checkout</b>). Ben ve «bloqueado por Ana», espera y edita después sobre la versión de Ana: no se pierde nada.' } },
-      en: { tLfs: 'Git LFS', tLock: 'Locking', again: '↻ Replay', commit: 'commit', hist: '.git history', lfsS: 'LFS storage (server)',
+      en: { tLfs: 'Git LFS', tLock: 'Locking', commit: 'commit', hist: '.git history', lfsS: 'LFS storage (server)',
         s: { git: 'Plain Git', zip: 'Commit as ZIP', gc: 'Daily git gc', ignore: '.gitignore + email', lfs: 'Git LFS' },
         m: { git: '✗ Every full version of every PSD/WAV/FBX stays in the history forever: every <code>git clone</code> downloads all of them.',
           zip: '✗ Zipping a binary barely compresses it and it is still stored whole in every commit. And you can no longer view or import the file directly.',
@@ -442,7 +440,6 @@
     const c1 = row(host), c2 = row(host);
     seg(c1, Object.keys(L.s).map((k) => ({ v: k, l: L.s[k] })), strat, (v) => { strat = v; n = 0; acc = 0; });
     seg(c2, [{ v: false, l: L.lk.off }, { v: true, l: L.lk.on }], lockOn, (v) => { lockOn = v; t = 0; });
-    button(c2, L.again, () => { t = 0; });
     const hfn = () => (tab === 'lfs' ? 200 : 156);
     const stage = makeCanvas(host, hfn);
     const out = readout(host);

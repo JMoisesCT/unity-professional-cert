@@ -1110,7 +1110,7 @@
       { 1: 'hl', 4: mode === 'look' ? 'ok' : 'off', 6: mode === 'slerp' ? 'ok' : 'off', 8: mode === 'rt' ? 'ok' : 'off', 9: mode === 'rt' ? 'ok' : 'off' });
       cb2('transform.rotation.x = 45f;   // ✗ CS1612: ' + (es ? 'rotation devuelve una copia (struct)' : 'rotation returns a copy (struct)') +
         '\ntransform.rotation = Quaternion.Euler(45f, 0f, 0f);   // ✓', { 0: 'bad', 1: 'ok' });
-    });
+    }, { perFrame: true });
     return () => { stop(); stage.destroy(); };
   }
 

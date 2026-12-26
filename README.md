@@ -18,6 +18,7 @@ Funciona en laptop y en el celular (diseño responsive, tema claro/oscuro), est�
 - **Modo práctica** por tema o por subtema, con feedback inmediato. Hay preguntas de una sola respuesta, de varias y con fragmentos de código C#.
 - **Simulacro** con tiempo, preguntas equilibradas entre temas, marcado para revisar, mapa de preguntas y resultado por tema. Si recargas la página, puedes retomarlo.
 - **Una animación para cada pregunta**: más de 80 demos interactivas (física y triggers, `FixedUpdate`, cámara, Input System, cuaterniones, Animator, iluminación, partículas, UI, guardado, escenas aditivas, progresión, audio, pooling, NavMesh, Profiler, batching, IL2CPP, XR, Git, tests, arquitectura…). Al responder una pregunta aparece el botón **Ver animación**, que abre la demo en una ventana sin perder la pregunta. Cada concepto tiene sus claves para el examen, la lista de preguntas que explica y un botón para practicarlas.
+- **Controles comunes en cada animación**: pausa, repetir y cámara lenta (×0,5 y ×0,25). Empiezan cuando se ven en pantalla, se detienen al salir de ella y respetan la opción «reducir movimiento» del dispositivo. Las que solo reaccionan a tus toques hacen antes una breve demostración automática.
 - **Modo estudiar**: todas las preguntas con su respuesta correcta, la explicación y su animación, para repasar en cualquier momento sin contestar. Se puede filtrar por subtema, buscar texto y ocultar las respuestas para autoevaluarse.
 - **Repaso de errores**: cada pregunta fallada se guarda hasta que la respondas bien.
 - **Guía**: estrategia para el examen, cambios de API en Unity 6, plan de 6 semanas, chuleta de "si ves X, piensa en Y", ciclo de vida de MonoBehaviour y vocabulario en inglés.
@@ -86,5 +87,6 @@ js/data/en/*.js     Traducción al inglés de cada tema
 js/i18n.js          Textos de la interfaz y de la guía (es / en)
 js/concepts.js      Kit de demos (UCP.conceptKit) y primeros conceptos animados (canvas, es / en)
 js/concepts/*.js    Conceptos animados de cada tema; cada uno indica qué preguntas explica
+js/concepts/intros.js  Pasos de la demostración automática de los conceptos que no se mueven solos
 js/app.js           Lógica: práctica, simulacro, repaso, modo estudiar, conceptos, guía e idioma
 ```

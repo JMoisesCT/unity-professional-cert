@@ -439,7 +439,7 @@
   function mountDestroyNull(host, lang) {
     const L = {
       es: {
-        tabA: 'Destroy en el frame', tabB: '«Falso null»: ?. y ??', replay: 'Repetir', destroy: 'Destroy(target)', reset: 'Reiniciar',
+        tabA: 'Destroy en el frame', tabB: '«Falso null»: ?. y ??', destroy: 'Destroy(target)', reset: 'Reiniciar',
         upd: ['Update', 'Upd'], late: ['LateUpdate', 'Late'], kill: ['Destrucción', 'Destr.', 'D'], rend: ['Render', 'Rend'],
         scene: 'Escena', console: 'Console', frame: 'Frame',
         vA: '<b>False</b> en el frame N: ' + code('Destroy') + ' solo <b>marca</b> el objeto; se destruye al final del frame, después del bucle de Update y antes de renderizar. En el frame siguiente, ' + code('enemy == null') + ' ya es <b>True</b>.',
@@ -456,7 +456,7 @@
         cmt: ['// usa el == de Unity', '// también', '// ✗ no usa la sobrecarga', '// ✗ devuelve el destruido']
       },
       en: {
-        tabA: 'Destroy within the frame', tabB: '“Fake null”: ?. and ??', replay: 'Replay', destroy: 'Destroy(target)', reset: 'Reset',
+        tabA: 'Destroy within the frame', tabB: '“Fake null”: ?. and ??', destroy: 'Destroy(target)', reset: 'Reset',
         upd: ['Update', 'Upd'], late: ['LateUpdate', 'Late'], kill: ['Destruction', 'Destr.', 'D'], rend: ['Render', 'Rend'],
         scene: 'Scene', console: 'Console', frame: 'Frame',
         vA: '<b>False</b> in frame N: ' + code('Destroy') + ' only <b>marks</b> the object; it is destroyed at the end of the frame, after the Update loop and before rendering. In the next frame, ' + code('enemy == null') + ' is <b>True</b>.',
@@ -478,7 +478,6 @@
     let destroyed = false, dAt = -9, sel = 'cond', t = 0;
     const panes = tabbed(host, [{ v: 'a', l: L.tabA }, { v: 'b', l: L.tabB }], (v) => { tab = v; });
     seg(panes.a, [{ v: false, l: 'Destroy(enemy)' }, { v: true, l: 'DestroyImmediate(enemy)' }], false, (v) => { imm = v; tau = 0; });
-    button(panes.a, L.replay, () => { tau = 0; }, true);
     seg(panes.b, [{ v: 'eq', l: '==' }, { v: 'bool', l: 'if (target)' }, { v: 'cond', l: '?.' }, { v: 'coal', l: '??' }], sel, (v) => { sel = v; });
     button(panes.b, L.destroy, () => { if (!destroyed) { destroyed = true; dAt = t; } }, true);
     button(panes.b, L.reset, () => { destroyed = false; });

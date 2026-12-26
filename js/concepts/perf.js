@@ -277,7 +277,7 @@
       cb(src[0], src[1]);
       out('<b>' + L.scripts + ': ' + F(scripts, 1) + ' ms</b> · frame ' + F(frame, 1) + ' ms (' + Math.round(fps) + ' FPS) · ' + L.cnt[tab] + ': <b>' + B(calls) + '</b> <span class="muted small">(' + L.illus + ')</span>' +
         '<p>' + md(L.v[cur.v]) + '</p>');
-    });
+    }, { perFrame: true });
     return () => { stop(); stage.destroy(); };
   }
 
@@ -426,7 +426,7 @@
       const perSec = (cur.v === 'change' ? 0.7 : cur.b * 60) / 1024;
       out('<b>GC Alloc: ' + (cur.v === 'change' ? '≈0 B' : cur.b + ' B') + '</b> ' + L.perFrame + ' · ' + F(perSec, 1) + ' KB/s · GC.Collect: <b>' + gcs + '</b> ' + L.collects +
         '<p>' + md(L.v[cur.v]) + '</p>');
-    });
+    }, { perFrame: true });
     return () => { stop(); stage.destroy(); };
   }
 
@@ -612,7 +612,7 @@
     const L = {
       es: {
         steps: ['Jugando en Level1', 'Capturando snapshot A', 'Cargando la escena Menu…', 'Capturando snapshot B', 'Comparando A ↔ B'],
-        pause: 'Pausa', next: 'Siguiente paso', fix: 'Arreglo: Clear() + UnloadUnusedAssets()',
+        manual: 'Avanzar a mano', next: 'Siguiente paso', fix: 'Arreglo: Clear() + UnloadUnusedAssets()',
         scene: 'Escena', native: 'Memoria nativa (texturas)', managed: 'Memoria gestionada', snap: 'Snapshot', diff: 'Diferencias (siguen vivas en B)',
         refBy: '← s_Cache (static List)', fresh: 'nueva, esperada', clean: '✓ Ninguna textura de Level1 sigue en memoria', wait: 'Captura A y B para comparar…',
         r: ['Level1 ha cargado sus texturas. Algunas se guardan en una caché estática.', 'El **Memory Profiler** captura todo lo que hay en memoria: objetos nativos y gestionados, tamaños y quién los referencia.',
@@ -622,7 +622,7 @@
       },
       en: {
         steps: ['Playing Level1', 'Capturing snapshot A', 'Loading the Menu scene…', 'Capturing snapshot B', 'Comparing A ↔ B'],
-        pause: 'Pause', next: 'Next step', fix: 'Fix: Clear() + UnloadUnusedAssets()',
+        manual: 'Step manually', next: 'Next step', fix: 'Fix: Clear() + UnloadUnusedAssets()',
         scene: 'Scene', native: 'Native memory (textures)', managed: 'Managed memory', snap: 'Snapshot', diff: 'Differences (still alive in B)',
         refBy: '← s_Cache (static List)', fresh: 'new, expected', clean: '✓ No Level1 texture is still in memory', wait: 'Capture A and B to compare…',
         r: ['Level1 has loaded its textures. Some are stored in a static cache.', 'The **Memory Profiler** captures everything in memory: native and managed objects, sizes and who references them.',
@@ -640,7 +640,7 @@
     let snapA = null, snapB = null;
 
     const ctl = controls(host);
-    toggle(ctl, L.pause, false, (v) => { paused = v; });
+    toggle(ctl, L.manual, false, (v) => { paused = v; });
     button(ctl, L.next, () => advance());
     toggle(ctl, L.fix, false, (v) => { fix = v; step = 0; st = 0; snapA = snapB = null; });
     const stage = makeCanvas(host, (w) => (narrow(w) ? 350 : 300));
@@ -1286,7 +1286,7 @@
       });
       const nReb = mode === 'split' ? 1 : 201;
       out('<b>' + nReb + ' / 201</b> ' + L.rebuilt + '<p>' + md(L.v[mode]) + md(ray ? L.rayOn.replace('{n}', 200 - 10) : L.rayOff) + '</p>');
-    });
+    }, { perFrame: true });
     return () => { stop(); stage.destroy(); };
   }
 
