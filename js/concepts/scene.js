@@ -1169,7 +1169,7 @@
           run: 'The coroutine is running: one wave per second (' + code('yield return new WaitForSeconds(1f)') + ').'
         } }
     }[lang];
-    const WIN = 8;
+    const WIN = 8, EV_ROWS = 5;
     let where = 'start', t, active, enabled, cos, events, upd, waves, nextId, wasRestarted;
     const running = () => active && enabled;
     function ev(name, kind) { events.push({ t, name, kind }); }
@@ -1196,7 +1196,7 @@
     button(ctl2, 'SetActive(true)', () => { if (!active) { wasRestarted = false; change(() => { active = true; }, 'SetActive(true)'); } }, true);
     button(ctl2, 'enabled = false', () => { if (enabled) change(() => { enabled = false; }, 'enabled = false'); });
     button(ctl2, 'enabled = true', () => { if (!enabled) change(() => { enabled = true; }, 'enabled = true'); });
-    const stage = makeCanvas(host, (w) => (w < 520 ? 300 : 250));
+    const stage = makeCanvas(host, (w) => (w < 520 ? 320 : 260));
     const src = codeBlock(host);
     const out = readout(host);
 
@@ -1228,21 +1228,34 @@
       const x0 = 10, W = w - 20;
       const X = (tt) => x0 + ((tt - (t - WIN * 0.9)) / WIN) * W;
       ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, W, h); ctx.clip();
-      // Eventos (en 3 filas para no solaparse)
+      // Eventos: el texto va a la izquierda de su marca (así se lee desde el primer momento).
       text(ctx, L.events, x0, yTop + 6, c.muted);
-      const rowsUsed = [];
+      const last = [];
       events.forEach((e) => {
-        if (X(e.t) < x0 - 160) return;
-        let row = 0;
-        while (rowsUsed[row] !== undefined && rowsUsed[row] > X(e.t) - 4) row++;
-        row = Math.min(row, 2);
         const lx = X(e.t);
-        const color = e.kind === 'act' ? c.text : c.accent;
-        ctx.fillStyle = color; ctx.fillRect(lx - 1, yTop + 14 + row * 15, 2, 12);
-        text(ctx, e.name, lx + 4, yTop + 20 + row * 15, color, { mono: true });
-        rowsUsed[row] = lx + tw(ctx, e.name, true) + 8;
+        if (lx < x0 - 4 || e.hidden) return;
+        const left = lx - 5 - tw(ctx, e.name, true);
+        // La fila se elige una vez, para que el texto no salte. Si todas están ocupadas, se quita el evento más antiguo.
+        const free = (r) => !last[r] || X(last[r].t) + 6 <= left;
+        if (e.row === undefined) {
+          for (let r = 0; r < EV_ROWS && e.row === undefined; r++) if (free(r)) e.row = r;
+          if (e.row === undefined) e.row = last.indexOf(last.reduce((a, b) => (b.t < a.t ? b : a)));
+        }
+        if (!free(e.row)) last[e.row].hidden = true;
+        last[e.row] = e;
       });
-      let y = yTop + 66;
+      events.forEach((e) => {
+        const lx = X(e.t);
+        if (lx < x0 - 4 || e.hidden) return;
+        const left = lx - 5 - tw(ctx, e.name, true);
+        const ry = yTop + 16 + e.row * 15;
+        const color = e.kind === 'act' ? c.text : c.accent;
+        ctx.fillStyle = color; ctx.fillRect(lx - 1, ry, 2, 12);
+        ctx.globalAlpha = clamp((left - x0) / 40 + 1, 0, 1); // se desvanece al salir por la izquierda
+        text(ctx, e.name, lx - 5, ry + 6, color, { mono: true, align: 'right' });
+        ctx.globalAlpha = 1;
+      });
+      let y = yTop + 100;
       // Update
       text(ctx, 'Update()', x0, y, c.muted, { mono: true });
       upd.forEach((u) => {
@@ -1774,7 +1787,7 @@
         bad2: 'Los siguientes salen con 50, porque ahora es el prefab el que tiene 50.',
         badExit: 'Al salir del Play Mode, la escena vuelve a su estado, pero el <b>asset</b> se queda con 50.',
         good: '<code>Instantiate</code> devuelve la copia (ya como <code>Enemy</code>, sin <code>GetComponent</code>): cambias solo ese enemigo y el prefab sigue intacto.',
-        exited: 'Play Mode terminado: la escena se ha vaciado.',
+        exited: 'Play Mode terminado: la escena se ha vaciado.', exitedS: 'Play Mode terminado',
         c1: '// ✗ modifica el asset, no la copia', c2: '// ✓ solo esta copia' },
       en: { spawn: 'Spawn()', exit: 'Exit Play Mode', restore: 'Restore the prefab', project: 'Project (asset)', scene: 'Scene', prefab: 'Enemy (prefab)', hp: 'health',
         hint: 'Press <b>Spawn()</b> several times and see where <code>health = 50</code> is applied.',
@@ -1782,7 +1795,7 @@
         bad2: 'Later ones spawn with 50, because now the prefab itself has 50.',
         badExit: 'When you exit Play Mode, the scene goes back to its state, but the <b>asset</b> stays at 50.',
         good: '<code>Instantiate</code> returns the copy (already as <code>Enemy</code>, with no <code>GetComponent</code>): you change only that enemy and the prefab stays intact.',
-        exited: 'Play Mode ended: the scene has been cleared.',
+        exited: 'Play Mode ended: the scene has been cleared.', exitedS: 'Play Mode ended',
         c1: '// ✗ changes the asset, not the copy', c2: '// ✓ only this copy' }
     }[lang];
     const MAX = 5;
@@ -1822,14 +1835,17 @@
       // Prefab
       const pw = Math.min(140, P[2] - 20), ph = 58;
       const pr = [P[0] + (P[2] - pw) / 2, P[1] + (P[3] - ph) / 2 + 8, pw, ph];
-      node(ctx, pr, c.accentSoft, flashPrefab > 0 ? c.bad : c.accent, '📦 ' + L.prefab, L.hp + ' ' + prefabHp, c, prefabHp !== 100 ? c.bad : c.text);
+      node(ctx, pr, c.accentSoft, flashPrefab > 0 ? c.bad : c.accent, ['📦 ' + L.prefab], [L.hp + ' ' + prefabHp], c, prefabHp !== 100 ? c.bad : c.text);
       // Enemigos en la escena
       const ew = Math.min(96, (S[2] - 20 - (MAX - 1) * 8) / MAX), eh = 58;
       enemies.forEach((e, i) => {
         const sx = S[0] + 10 + i * (ew + 8), sy = S[1] + (S[3] - eh) / 2 + 8;
         const k = ease(clamp(e.t / 0.5, 0, 1));
         const x = lerp(pr[0] + (pw - ew) / 2, sx, k), y = lerp(pr[1], sy, k);
-        node(ctx, [x, y, ew, eh], c.soft, e.flash > 0 ? c.ok : c.border, '👾 #' + (i + 1), L.hp + ' ' + e.hp, c, e.hp === 50 ? c.ok : c.text);
+        node(ctx, [x, y, ew, eh], c.soft, e.flash > 0 ? c.ok : c.border, ['👾 #' + (i + 1), '#' + (i + 1)], [L.hp + ' ' + e.hp, String(e.hp)], c, e.hp === 50 ? c.ok : c.text);
+        // Barra de vida: la diferencia 100 / 50 se ve también en móvil
+        ctx.fillStyle = c.border; ctx.fillRect(x + 6, y + 49, ew - 12, 4);
+        ctx.fillStyle = e.hp === 50 ? c.ok : c.text; ctx.fillRect(x + 6, y + 49, (ew - 12) * e.hp / 100, 4);
         // Flecha de la asignación health = 50
         if (e.t > 0.55 && e.t < 1.2) {
           const tgt = mode === 'prefab' ? [pr[0] + pw / 2, pr[1] + ph] : [sx + ew / 2, sy + eh];
@@ -1840,7 +1856,7 @@
           ctx.globalAlpha = 1;
         }
       });
-      if (exited) text(ctx, fit(ctx, L.exited, S[2] - 20), S[0] + 10, S[1] + S[3] / 2, c.muted);
+      if (exited) text(ctx, pick(ctx, [L.exited, L.exitedS], S[2] - 20), S[0] + 10, S[1] + S[3] / 2, c.muted);
 
       let msg = L.hint;
       if (mode === 'inst' && enemies.length) msg = vOk(L.good);
@@ -1852,11 +1868,11 @@
         mode === 'prefab' ? '    enemyPrefab.health = 50;   ' + L.c1 : '    e.health = 50;   ' + L.c2, '}'];
       cb(src.join('\n'), { 5: mode === 'prefab' ? 'bad' : 'ok' });
     });
-    // Tarjeta de objeto con nombre y una segunda línea.
-    function node(ctx, r, fill, stroke, title, sub, c, subColor) {
+    // Tarjeta de objeto con nombre y una segunda línea (cada una, con versiones de larga a corta).
+    function node(ctx, r, fill, stroke, titles, subs, c, subColor) {
       card(ctx, c, r[0], r[1], r[2], r[3], '', { fill, stroke, lw: 2 });
-      text(ctx, fit(ctx, title, r[2] - 10), r[0] + r[2] / 2, r[1] + 18, c.text, { align: 'center' });
-      text(ctx, fit(ctx, sub, r[2] - 10, true), r[0] + r[2] / 2, r[1] + 40, subColor, { align: 'center', mono: true });
+      text(ctx, pick(ctx, titles, r[2] - 10), r[0] + r[2] / 2, r[1] + 18, c.text, { align: 'center' });
+      text(ctx, pick(ctx, subs, r[2] - 10, true), r[0] + r[2] / 2, r[1] + 38, subColor, { align: 'center', mono: true });
     }
     return () => { stop(); stage.destroy(); };
   }

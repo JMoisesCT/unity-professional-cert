@@ -648,24 +648,25 @@
   function mountCharacterController(host, lang) {
     const es = lang === 'es';
     const L = {
-      es: { jump: 'Saltar', fps: 'FPS', noGrav: 'sin gravedad: flota', manual: 'gravedad a mano', auto: 'gravedad automática', yIgn: 'Y ignorada: no salta',
+      es: { jump: 'Saltar', fps: 'FPS', noGrav: 'sin gravedad: flota', slow: 'cámara lenta ×1/20 · 1.5 u por frame', manual: 'gravedad a mano', auto: 'gravedad automática', yIgn: 'Y ignorada: no salta',
         addForce: '✗ error CS1061: `CharacterController` no contiene una definición para `AddForce`. No es un Rigidbody: la física no lo mueve; solo se mueve con `Move`/`SimpleMove` (y no necesita Rigidbody).',
-        l1: '✗ `Move(dir * speed)`: `Move` recibe un **desplazamiento** de este frame, no una velocidad. Sin `Time.deltaTime` avanza {v} u/s a {fps} FPS (depende de los FPS) y, sin gravedad, flota sobre el vacío.',
+        l1: '✗ `Move(dir * speed)`: `Move` recibe un **desplazamiento** de este frame, no una velocidad. Sin `Time.deltaTime` avanza {v} u/s a {fps} FPS (depende de los FPS) y, sin gravedad, flota sobre el vacío. Este carril va a **cámara lenta**: a velocidad real cruzaría la pantalla en {s} s.',
         l2: '✓ `Move(...)` con `Time.deltaTime` y la gravedad sumada por ti: velocidad estable, cae y puede saltar.',
         l3: '✓ `SimpleMove(dir * speed)`: recibe **unidades por segundo**, aplica la gravedad sola e **ignora el eje Y** (por eso no puede saltar).' },
-      en: { jump: 'Jump', fps: 'FPS', noGrav: 'no gravity: floats', manual: 'manual gravity', auto: 'automatic gravity', yIgn: 'Y ignored: no jump',
+      en: { jump: 'Jump', fps: 'FPS', noGrav: 'no gravity: floats', slow: 'slow motion ×1/20 · 1.5 u per frame', manual: 'manual gravity', auto: 'automatic gravity', yIgn: 'Y ignored: no jump',
         addForce: '✗ error CS1061: `CharacterController` does not contain a definition for `AddForce`. It is not a Rigidbody: physics does not move it; it only moves with `Move`/`SimpleMove` (and it needs no Rigidbody).',
-        l1: '✗ `Move(dir * speed)`: `Move` takes this frame\'s **displacement**, not a velocity. Without `Time.deltaTime` it moves {v} u/s at {fps} FPS (FPS dependent) and, with no gravity, it floats over the gap.',
+        l1: '✗ `Move(dir * speed)`: `Move` takes this frame\'s **displacement**, not a velocity. Without `Time.deltaTime` it moves {v} u/s at {fps} FPS (FPS dependent) and, with no gravity, it floats over the gap. This lane runs in **slow motion**: at real speed it would cross the screen in {s} s.',
         l2: '✓ `Move(...)` with `Time.deltaTime` and gravity added by you: steady speed, it falls and can jump.',
         l3: '✓ `SimpleMove(dir * speed)`: takes **units per second**, applies gravity by itself and **ignores the Y axis** (so it cannot jump).' }
     }[lang];
     const md = (s) => K.esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
     const SPEED = 1.5, G = -9.81, JUMP = 4.6, LEDGE = 5.5, W = 10;
-    let fps = 60, acc = 0, msg = 0, jumpFlash = 0;
+    const SLOW = 20; // sin deltaTime cruza la pantalla en ~0,1 s: a velocidad real solo se vería un parpadeo
+    let fps = 60, acc = 0, slowAcc = 0, msg = 0, jumpFlash = 0;
     const lanes = [0, 1, 2].map((k) => ({ k, x: 0.4, y: 0, vy: 0, grounded: true, trail: [], ign: 0 }));
     const respawn = (l) => { l.x = 0.4; l.y = 0; l.vy = 0; l.grounded = true; l.trail = []; };
     const ctl = controls(host);
-    seg(group(ctl, L.fps), [30, 60, 144].map((v) => ({ v, l: String(v) })), fps, (v) => { fps = v; lanes.forEach(respawn); });
+    seg(group(ctl, L.fps), [30, 60, 144].map((v) => ({ v, l: String(v) })), fps, (v) => { fps = v; slowAcc = 0; lanes.forEach(respawn); });
     button(ctl, L.jump, () => {
       jumpFlash = 0.5;
       const l2 = lanes[1];
@@ -682,12 +683,14 @@
       l.y += l.vy * fdt;
       if (l.x <= LEDGE && l.y <= 0 && l.vy <= 0) { l.y = 0; l.vy = 0; l.grounded = true; } else l.grounded = false;
     }
-    function step(fdt) {
+    function stepNoDelta() {
       const a = lanes[0];
       a.x += SPEED; // desplazamiento por frame, sin deltaTime ni gravedad
       a.trail.push(a.x);
       if (a.trail.length > 6) a.trail.shift();
-      if (a.x > W + 1) { a.x = 0.4; }
+      if (a.x > W + 1) { a.x = 0.4; a.trail = [a.x]; }
+    }
+    function step(fdt) {
       const b = lanes[1];
       if (b.grounded && b.vy < 0) b.vy = -0.5;
       b.vy += G * fdt;
@@ -705,6 +708,8 @@
       const fdt = 1 / fps;
       let n = 0;
       while (acc >= fdt && n < 20) { acc -= fdt; step(fdt); n++; }
+      slowAcc += dt / SLOW;
+      while (slowAcc >= fdt) { slowAcc -= fdt; stepNoDelta(); }
       msg = Math.max(0, msg - dt); jumpFlash = Math.max(0, jumpFlash - dt);
       lanes.forEach((l) => { l.ign = Math.max(0, l.ign - dt); });
       const { ctx, w, h } = stage;
@@ -716,7 +721,7 @@
       const v1 = (SPEED * fps).toFixed(0);
       const status = [
         '≈ ' + v1 + ' u/s · ' + L.noGrav,
-        SPEED + ' u/s · ' + L.manual + ' · isGrounded: ' + lanes[1].grounded,
+        SPEED + ' u/s · ' + (w < 420 ? '' : L.manual + ' · ') + 'isGrounded: ' + lanes[1].grounded,
         SPEED + ' u/s · ' + (lanes[2].ign > 0 ? L.yIgn : L.auto)
       ];
       lanes.forEach((l, i) => {
@@ -736,14 +741,15 @@
           roundRect(ctx, ox + x * ppu - 7, gy - 30 - y * ppu, 14, 30, 7); ctx.fill();
           ctx.globalAlpha = 1;
         };
+        if (i === 0) text(ctx, L.slow, 10, gy + 8, c.text);
         if (i === 0) l.trail.forEach((x, k) => { if (x <= W + 0.4) cap(x, 0, 0.2 + 0.8 * ((k + 1) / l.trail.length), c.bad); });
         else cap(l.x, l.y, 1, i === 1 ? c.accent : c.ok);
         ctx.restore();
       });
-      if (jumpFlash > 0) text(ctx, '⤒', w - 16, 2 + LH + 14, c.accent, { align: 'center' });
+      if (jumpFlash > 0) text(ctx, '⤒', w - 16, 2 + LH + 30, c.accent, { align: 'center' });
 
       out((msg > 0 ? '<p>' + md(L.addForce) + '</p>' : '') +
-        '<p>' + md(L.l1.replace('{v}', v1).replace('{fps}', fps)) + '</p><p>' + md(L.l2) + '</p><p>' + md(L.l3) + '</p>');
+        '<p>' + md(L.l1.replace('{v}', v1).replace('{fps}', fps).replace('{s}', (W / (SPEED * fps)).toFixed(2))) + '</p><p>' + md(L.l2) + '</p><p>' + md(L.l3) + '</p>');
       cb('CharacterController cc;   // ' + (es ? 'no necesita Rigidbody' : 'needs no Rigidbody') + '\nfloat velocityY;\n\nvoid Update()\n{\n    Vector3 dir = new Vector3(input.x, 0f, input.y);\n' +
         '    // A) Move: ' + (es ? 'desplazamiento de este frame' : 'displacement for this frame') + '\n' +
         '    if (cc.isGrounded && velocityY < 0f) velocityY = -0.5f;\n    if (cc.isGrounded && jump) velocityY = jumpSpeed;\n' +
